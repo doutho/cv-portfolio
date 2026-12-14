@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Machine learning labs | Jonathan Thomson</title>
+  <meta name="description" content="Three LTH course projects by Jonathan Thomson on language identification, sentence embeddings, image classification and recurrent networks.">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css?v=25">
+  <style>
+    .lab p{margin:0 0 1em;text-align:left}
+    .lab strong{font:700 .88em/1.5 var(--sans)}
+    .lab table{width:100%;border-collapse:collapse;font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums;margin:20px 0}
+    .lab caption{text-align:left;color:#555;font:italic 16px/1.5 var(--serif);padding-bottom:8px}
+    .lab th,.lab td{border-bottom:1px solid var(--line);text-align:right;padding:10px 4px;vertical-align:bottom}
+    .lab th:first-child{text-align:left}
+    .lab tbody th{font-weight:400}
+    .lab a{text-decoration:underline;text-underline-offset:3px}
+    @media(max-width:500px){.lab table{font-size:12px}.lab th,.lab td{padding:9px 2px;overflow-wrap:anywhere}.lab .pairs{table-layout:fixed}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="workspace project-workspace">
+    <nav class="project-breadcrumb" aria-label="Project navigation"><a href="../#projects">← Back to projects</a><a href="../Jonathan-Thomson-CV.pdf" download>Download CV</a></nav>
+    <main class="paper project-overview" id="main">
+      <header class="title-block project-title">
+        <h1>Machine learning labs</h1>
+        <p class="affiliation">Jonathan Thomson · Lund University, LTH</p>
+        <p class="paper-kicker">Selected coursework in language technology and deep learning</p>
+      </header>
+      <section class="paper-section lab" id="language">
+        <h2><span class="section-number">I.</span> Language identification</h2>
+        <p>How well can a model recognise a language from the characters in a single sentence? I used 189,257 sentences from <a href="https://tatoeba.org/en/downloads">Tatoeba</a> in Arabic, Chinese, Danish, English, French, Japanese, Korean and Swedish.</p>
+        <p>I hashed characters into 521 bins, counted their relative frequencies and used the same inputs for two neural networks. I trained one with scikit-learn’s MLPClassifier and wrote the training loop for the other in PyTorch.</p>
+        <table>
+          <caption>Performance on the same 37,852 validation sentences</caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">Accuracy</th><th scope="col">Macro F1</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">scikit-learn</th><td>95.34%</td><td>0.9554</td></tr>
+            <tr><th scope="row">PyTorch</th><td>95.61%</td><td>0.9581</td></tr>
+          </tbody>
+        </table>
+        <p>The accuracy difference was just 0.27 percentage points. The per-language scores showed a larger gap. PyTorch’s F1 was lowest for Danish (0.89) and Swedish (0.90), compared with 0.99 for Chinese.</p>
+      </section>
+      <section class="paper-section lab" id="sentences">
+        <h2><span class="section-number">II.</span> Sentence embeddings</h2>
+        <p>Two sentences can use many of the same words and still contradict each other. I tested whether a shared encoder could separate those cases better than averaging word vectors.</p>
+        <p>I used 5,493 <a href="https://nlp.stanford.edu/projects/snli/">SNLI</a> pairs and 50-dimensional GloVe embeddings. My PyTorch model passed both sentences through the same four-layer Transformer and combined the two pooled vectors with their absolute difference to predict the relationship.</p>
+        <table class="pairs">
+          <caption>Mean cosine similarity on the training subset</caption>
+          <thead><tr><th scope="col">Encoder</th><th scope="col">Entailment</th><th scope="col">Neutral</th><th scope="col">Contradiction</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Mean GloVe</th><td>0.9453</td><td>0.9385</td><td>0.9298</td></tr>
+            <tr><th scope="row">Transformer</th><td>0.6838</td><td>0.5388</td><td>0.4286</td></tr>
+          </tbody>
+        </table>
+        <p>The gap between entailment and contradiction grew from 0.0155 to 0.2552. I measured these similarities on the training pairs. A separate evaluation would be needed to see how well the distinction carries over to new sentences.</p>
+      </section>
+      <section class="paper-section lab" id="signals">
+        <h2><span class="section-number">III.</span> Image classification and time series</h2>
+        <p><strong>Handwritten digits.</strong> I trained a PyTorch convolutional network on a binary task using just the digits 5 and 6 from MNIST. I inspected the feature maps after each convolution and measured 99.24% validation accuracy at the end of 30 epochs.</p>
+        <p><strong>Pulse reconstruction.</strong> I trained a two-layer gated recurrent unit (GRU) network to reconstruct square pulses from triangular waveforms. The same signal level can appear on the way up or down, so the model needs information from earlier samples. After 25 epochs the validation mean squared error was 0.0117.</p>
+      </section>
+      <nav class="project-breadcrumb" aria-label="Return navigation"><a href="../#projects">← Back to projects</a><a href="#main">Back to top ↑</a></nav>
+    </main>
+  </div>
+</body>
+</html>
