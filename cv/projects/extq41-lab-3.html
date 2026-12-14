@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>EXTQ41 Lab 3 · Convolutional and recurrent networks | Jonathan Thomson</title>
+  <meta name="description" content="I used PyTorch to classify handwritten digits and reconstruct pulses from time series.">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css?v=25">
+  <style>
+    .lab{max-width:665px;margin:auto}
+    .lab .project-title{padding:0 0 21px}
+    .lab .paper-kicker{margin:0 0 12px;color:#535353}
+    .lab h1{margin-bottom:13px;font-size:clamp(25px,4vw,35px)}
+    .lab .affiliation{max-width:none;margin:0 auto 6px}
+    .lab .tools{font:13px/1.6 var(--sans);color:#545454;margin:10px 0 0}
+    .lab h2{font:700 16px/1.5 var(--sans);margin:31px 0 8px}
+    .lab p{line-height:1.55;margin:.6em 0;overflow-wrap:anywhere}
+    .lab code{font: .84em/1.4 Menlo,monospace}
+    .lab-files{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 22px;padding:0 0 25px;margin-bottom:26px;border-bottom:1px solid var(--line);font:13px/1.45 var(--sans)}
+    .lab-files a{text-decoration:underline;text-underline-offset:3px}
+    .lab-files .project-action{margin:0;background:#202020;color:#fff;text-decoration:none;padding:9px 16px;font-size:13px}
+    .lab-files .project-action:hover{background:#444}
+    .lab .lab-note{font:13px/1.6 var(--sans);color:#565656}
+    .lab .lead{font-size:1.12em}
+    .lab footer{border-top:1px solid var(--line);padding-top:21px;margin-top:38px}
+    @media(max-width:600px){.lab .affiliation{font-size:16px}.lab-files{gap:12px 16px}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="workspace project-workspace">
+    <nav class="project-breadcrumb" aria-label="Project navigation"><a href="../#projects">← Projects</a><a href="../">Jonathan Thomson</a></nav>
+    <main class="paper lab" id="main">
+      <header class="title-block project-title">
+        <p class="paper-kicker">EXTQ41 · Lab 3</p>
+        <h1>Convolutional and recurrent networks</h1>
+        <p class="affiliation">Introduction to Artificial Neural Networks and Deep Learning · LTH</p>
+        <p class="tools">Python · PyTorch · NumPy · Matplotlib</p>
+      </header>
+      <nav class="lab-files" aria-label="Lab files">
+        <a class="project-action" href="../labs/EXTQ41-Lab3.html">Read notebook</a>
+        
+        <a href="../labs/EXTQ41-Lab3.ipynb" download>Download .ipynb</a>
+      </nav>
+      <p class="lead">I explored how network architecture affects what a model learns from images and signals. I used convolutional layers to find local shapes and recurrent layers to track changes over time.</p>
+      <h2>Recognising digits and shapes</h2>
+<p>I trained a convolutional neural network on handwritten 5s and 6s from MNIST. I inspected the feature maps to see which strokes activated the filters. The final model reached <strong>99.24% validation accuracy</strong> on this two-digit task.</p>
+<p>I also trained a model to distinguish squares, horizontal rectangles and vertical rectangles. I used dropout and examined the confusion matrix. The model classified <strong>96.1%</strong> of 1,000 validation images correctly.</p>
+<h2>Reconstructing a signal</h2>
+<p>I compared a simple RNN, a GRU and an LSTM using roughly equal parameter counts. The GRU gave the lowest validation loss in my pulse conversion experiments. For the reverse task, I trained a two-layer GRU to reconstruct square pulses from triangular inputs. Its validation mean squared error was <strong>0.0117</strong> after 25 epochs.</p>
+<h2>What I learned</h2>
+<p>Counting parameters helped me compare architectures fairly. Visualising the filters also gave me a way to investigate what the CNN used to make a prediction. For the pulse task, a single value can occur on both a rising and a falling edge, so remembering previous samples matters.</p>
+      <footer class="project-breadcrumb"><a href="../#projects">← All projects</a><a href="../labs/EXTQ41-Lab3.html">Read notebook →</a></footer>
+    </main>
+  </div>
+</body></html>

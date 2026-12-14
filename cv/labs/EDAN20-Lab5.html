@@ -1,0 +1,2856 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDAN20-Lab5 · Sentence embeddings | Jonathan Thomson</title>
+<link rel="stylesheet" href="../styles.css?v=25"><link rel="stylesheet" href="notebook.css"></head>
+<body><nav><a href="../projects/edan20-lab-5.html">← Project overview</a><a href="EDAN20-Lab5.ipynb" download>Download .ipynb</a></nav>
+<main id="start"><header><b>EDAN20 · Lab 5</b><h1>Sentence embeddings</h1>
+<p>Jonathan Thomson · LTH, Lund University</p><p>This reading copy includes the original course instructions, my code and saved outputs. External datasets are separate.</p></header>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-000"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h1 id="Assignment-%235:-A-sentence-embedder">Assignment #5: A sentence embedder<a class="anchor-link" href="#Assignment-%235:-A-sentence-embedder">¶</a></h1><p>Author: Pierre Nugues</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-001"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Objectives">Objectives<a class="anchor-link" href="#Objectives">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-002"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>In this assignment, you will implement a sentence embedder simplified from Reimers and Gurevych's Sentence-BERT: <a href="https://arxiv.org/pdf/1908.10084">https://arxiv.org/pdf/1908.10084</a>. S-BERT is written in PyTorch and its code is available from GitHub: <a href="https://github.com/UKPLab/sentence-transformers">https://github.com/UKPLab/sentence-transformers</a></p>
+<p>The objectives of the assignment are to:</p>
+<ul>
+<li>Write a program to embed sentences</li>
+<li>Use neural networks with PyTorch</li>
+<li>Write a short report of 2 to 3 pages to describe your program.</li>
+</ul>
+<p>Note: Should your machine be unable to train a model for the whole dataset, then use only a fraction of the dataset such as 10% or less. For this, use the <code>MINI_CORPUS</code> constant. See below.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-003"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Overview">Overview<a class="anchor-link" href="#Overview">¶</a></h2><p>We saw we can vectorize words using a dense representation. We can extend this to documents. This enables us to store the resulting vectors in databases and then use fast algorithms for paragraph or document comparisons such as Faiss: <a href="https://github.com/facebookresearch/faiss">https://github.com/facebookresearch/faiss</a></p>
+<p>There are many document vectorization techniques and models are regularly benchmarked, see: <a href="https://huggingface.co/spaces/mteb/leaderboard">https://huggingface.co/spaces/mteb/leaderboard</a>. See also a list of available vector databases here <a href="https://db-engines.com/en/ranking/vector+dbms">https://db-engines.com/en/ranking/vector+dbms</a></p>
+<p>In this lab, you will program two techniques to vectorize documents into dense vectors. You will first implement a baseline technique and then a toy version of SBERT. SBERT is one of the earliest transformer-based document vectorization algorithm: <em>Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks</em> by Reimers and Gurevych (2019) <a href="https://arxiv.org/pdf/1908.10084">https://arxiv.org/pdf/1908.10084</a></p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-004"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Analysis-of-the-algorithms">Analysis of the algorithms<a class="anchor-link" href="#Analysis-of-the-algorithms">¶</a></h2><p>Read the Getting Started paragraph of <a href="https://github.com/UKPLab/sentence-transformers">https://github.com/UKPLab/sentence-transformers</a> for an overview.</p>
+<p>Read the summary of the SBERT paper as well as Sections 1 and 3, <em>Introduction</em> and <em>Model</em>. In the triplet objective function, an anchor is a start sample, the positive sample is close to the anchor, while the negative one is different. Considering a language detector, think of a sentence in Swedish as the anchor. A positive sample would be another sentence in Swedish and a negative one could be a sentence in English.</p>
+<p>In the <em>Method and program struture</em> section of your report, you will summarize these sections in 10 to 15 lines. Note that a three-way softmax classifier is simply a logistic regression with three classes.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-005"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Modules">Modules<a class="anchor-link" href="#Modules">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-006">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">regex</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-007">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="o">,</span><span class="w"> </span><span class="nn">torch</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"numpy"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">__version__</span><span class="p">,</span> <span class="s2">"torch"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">__version__</span><span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>  <span class="c1"># should import cleanly now</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>numpy 1.26.4 torch 2.2.2
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-008"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Use a reduced dataset for the development of your program with <code>MINI_CORPUS</code> set to <code>True</code>. Once your program is ready, you can train your model on the whole dataset (if you have the time). Set <code>MINI_CORPUS</code> to <code>False</code> then.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-009">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">MINI_CORPUS</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># Set the value to True when you develop the program</span>
+<span class="n">MINI_PERCENTAGE</span> <span class="o">=</span> <span class="mf">0.01</span>  <span class="c1"># Percentage of the original dataset.</span>
+<span class="c1"># Depending on your machine, you may even use less than 0.01</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-010"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Datasets:-SNLI">Datasets: SNLI<a class="anchor-link" href="#Datasets:-SNLI">¶</a></h2><p>As dataset, you will use SNLI. SNLI consists of over 500,000 lines with the text of the pairs and their labels. The authors created the dataset by giving volunteers a sentence (the premise) and asking them to write a second sentence (the hypothesis) that is either definitely true
+(entailment), that might be true (neutral), or that is definitely false (contradiction).</p>
+<p>Read the dataset description from this URL <a href="https://nlp.stanford.edu/projects/snli/">https://nlp.stanford.edu/projects/snli/</a> and download it.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-011"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Please adjust the path to fit your machine</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-012">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s1">'snli_1.0_train.jsonl'</span><span class="p">,</span> <span class="s1">'r'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">dataset_list</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-013">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_snli</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">json_str</span> <span class="ow">in</span> <span class="n">dataset_list</span><span class="p">:</span>
+    <span class="n">dataset_snli</span> <span class="o">+=</span> <span class="p">[</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">json_str</span><span class="p">)]</span>
+    <span class="c1"># print(f"result: {result}")</span>
+    <span class="c1"># print(isinstance(result, dict))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-014"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>A sample with an agreement in the annotation. The final annotation is the gold label</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-015">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_snli</span><span class="p">[</span><span class="mi">300</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{'annotator_labels': ['entailment'],
+ 'captionID': '3706019259.jpg#3',
+ 'gold_label': 'entailment',
+ 'pairID': '3706019259.jpg#3r2e',
+ 'sentence1': 'A foreign family is walking along a dirt path next to the water.',
+ 'sentence1_binary_parse': '( ( A ( foreign family ) ) ( ( is ( ( walking ( along ( a ( dirt path ) ) ) ) ( next ( to ( the water ) ) ) ) ) . ) )',
+ 'sentence1_parse': '(ROOT (S (NP (DT A) (JJ foreign) (NN family)) (VP (VBZ is) (VP (VBG walking) (PP (IN along) (NP (DT a) (NN dirt) (NN path))) (ADVP (JJ next) (PP (TO to) (NP (DT the) (NN water)))))) (. .)))',
+ 'sentence2': 'A family of foreigners walks by the water.',
+ 'sentence2_binary_parse': '( ( ( A family ) ( of foreigners ) ) ( ( walks ( by ( the water ) ) ) . ) )',
+ 'sentence2_parse': '(ROOT (S (NP (NP (DT A) (NN family)) (PP (IN of) (NP (NNS foreigners)))) (VP (VBZ walks) (PP (IN by) (NP (DT the) (NN water)))) (. .)))'}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-016"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>A sample with no agreement in the annotation. The gold label is <code>_</code></p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-017">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_snli</span><span class="p">[</span><span class="mi">145</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{'annotator_labels': ['contradiction', 'contradiction', 'neutral', 'neutral'],
+ 'captionID': '2677109430.jpg#2',
+ 'gold_label': '-',
+ 'pairID': '2677109430.jpg#2r1c',
+ 'sentence1': 'A small group of church-goers watch a choir practice.',
+ 'sentence1_binary_parse': '( ( ( A ( small group ) ) ( of church-goers ) ) ( ( watch ( a ( choir practice ) ) ) . ) )',
+ 'sentence1_parse': '(ROOT (S (NP (NP (DT A) (JJ small) (NN group)) (PP (IN of) (NP (NNS church-goers)))) (VP (VBP watch) (NP (DT a) (NN choir) (NN practice))) (. .)))',
+ 'sentence2': 'A choir performs in front of packed crowd.',
+ 'sentence2_binary_parse': '( ( A choir ) ( ( performs ( in ( front ( of ( packed crowd ) ) ) ) ) . ) )',
+ 'sentence2_parse': '(ROOT (S (NP (DT A) (NN choir)) (VP (VBZ performs) (PP (IN in) (NP (NP (NN front)) (PP (IN of) (NP (JJ packed) (NN crowd)))))) (. .)))'}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-018"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We remove all the samples that have no agreement</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-019">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_str</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">sample</span> <span class="ow">in</span> <span class="n">dataset_snli</span><span class="p">:</span>
+    <span class="n">s1</span> <span class="o">=</span> <span class="n">sample</span><span class="p">[</span><span class="s1">'sentence1'</span><span class="p">]</span>
+    <span class="n">s2</span> <span class="o">=</span> <span class="n">sample</span><span class="p">[</span><span class="s1">'sentence2'</span><span class="p">]</span>
+    <span class="n">label</span> <span class="o">=</span> <span class="n">sample</span><span class="p">[</span><span class="s1">'gold_label'</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">label</span> <span class="o">!=</span> <span class="s1">'-'</span><span class="p">:</span>
+        <span class="n">dataset_str</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">s1</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">label</span><span class="p">)]</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-020">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">dataset_str</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>549367</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-021">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_str</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>('A person on a horse jumps over a broken down airplane.',
+ 'A person is training his horse for a competition.',
+ 'neutral')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-022">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_str</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>('A person on a horse jumps over a broken down airplane.',
+ 'A person is at a diner, ordering an omelette.',
+ 'contradiction')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-023">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_str</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>('A person on a horse jumps over a broken down airplane.',
+ 'A person is outdoors, on a horse.',
+ 'entailment')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-024">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="k">if</span> <span class="n">MINI_CORPUS</span><span class="p">:</span>
+    <span class="n">new_size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">dataset_str</span><span class="p">)</span> <span class="o">*</span> <span class="n">MINI_PERCENTAGE</span><span class="p">)</span>
+    <span class="n">dataset_str</span> <span class="o">=</span> <span class="n">dataset_str</span><span class="p">[:</span><span class="n">new_size</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-025">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">dataset_str</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>5493</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-026"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Datasets:-GloVe">Datasets: GloVe<a class="anchor-link" href="#Datasets:-GloVe">¶</a></h2><p>You will first implement a baseline, an easy technique that serves as comparison for more elaborate ones.</p>
+<p>In Sect. 4.1 and Table 1 the authors proposed a baseline technique for computing a semantic
+textual similarity between two sentences that uses GloVe embeddings. Describe this technique in 5 to 10 lines in the <em>Method and program struture</em> section. You will create a <em>Baseline</em> subsection for this.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-027"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h3 id="GloVe">GloVe<a class="anchor-link" href="#GloVe">¶</a></h3><p>You will use a list of pretrained word embeddings to implement the baseline and GloVe is one such vector lists. GloVe is available in different dimensionalities (50, 100, 200, 300) and vocabulary sizes (400,000 words, 1.2M, 2.4M).</p>
+<p>Download the GloVe 6B embeddings from <a href="https://nlp.stanford.edu/projects/glove/">https://nlp.stanford.edu/projects/glove/</a>, uncompress it, and keep the <code>glove.6B.50d.txt</code> file of 400,000 words with 50-dimensional vectors.</p>
+<p>Please adjust your path to read the file</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-028">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">embedding_file</span> <span class="o">=</span> <span class="s1">'glove.6B.50d.txt'</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-029">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">read_embeddings</span><span class="p">(</span><span class="n">file</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the embeddings in the from of a dictionary</span>
+<span class="sd">    :param file:</span>
+<span class="sd">    :return:</span>
+<span class="sd">    """</span>
+    <span class="n">embeddings</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">glove</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">'utf8'</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">glove</span><span class="p">:</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="n">word</span> <span class="o">=</span> <span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">vector</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span>
+            <span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">values</span><span class="p">[</span><span class="mi">1</span><span class="p">:])),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+        <span class="n">embeddings</span><span class="p">[</span><span class="n">word</span><span class="p">]</span> <span class="o">=</span> <span class="n">vector</span>
+    <span class="n">glove</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">embeddings</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-030">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">embeddings</span> <span class="o">=</span> <span class="n">read_embeddings</span><span class="p">(</span><span class="n">embedding_file</span><span class="p">)</span>
+<span class="n">embedded_words</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">embeddings</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-031">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">embeddings</span><span class="p">[</span><span class="s1">'the'</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 4.1800e-01,  2.4968e-01, -4.1242e-01,  1.2170e-01,  3.4527e-01,
+        -4.4457e-02, -4.9688e-01, -1.7862e-01, -6.6023e-04, -6.5660e-01,
+         2.7843e-01, -1.4767e-01, -5.5677e-01,  1.4658e-01, -9.5095e-03,
+         1.1658e-02,  1.0204e-01, -1.2792e-01, -8.4430e-01, -1.2181e-01,
+        -1.6801e-02, -3.3279e-01, -1.5520e-01, -2.3131e-01, -1.9181e-01,
+        -1.8823e+00, -7.6746e-01,  9.9051e-02, -4.2125e-01, -1.9526e-01,
+         4.0071e+00, -1.8594e-01, -5.2287e-01, -3.1681e-01,  5.9213e-04,
+         7.4449e-03,  1.7778e-01, -1.5897e-01,  1.2041e-02, -5.4223e-02,
+        -2.9871e-01, -1.5749e-01, -3.4758e-01, -4.5637e-02, -4.4251e-01,
+         1.8785e-01,  2.7849e-03, -1.8411e-01, -1.1514e-01, -7.8581e-01])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-032">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">d_model</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">embeddings</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">d_model</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>50</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-033"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We read all the words in GloVe</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-034">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove_words</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">glove</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">word</span><span class="p">,</span> <span class="n">vector</span> <span class="ow">in</span> <span class="n">embeddings</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">glove_words</span> <span class="o">+=</span> <span class="p">[</span><span class="n">word</span><span class="p">]</span>
+    <span class="n">glove</span> <span class="o">+=</span> <span class="p">[</span><span class="n">vector</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-035">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove_words</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>['the', ',', '.', 'of', 'to', 'and', 'in', 'a', '"', "'s"]</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-036"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>And we create a tensor with the vectors</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-037">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">glove</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-038">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 4.1800e-01,  2.4968e-01, -4.1242e-01,  1.2170e-01,  3.4527e-01,
+        -4.4457e-02, -4.9688e-01, -1.7862e-01, -6.6023e-04, -6.5660e-01,
+         2.7843e-01, -1.4767e-01, -5.5677e-01,  1.4658e-01, -9.5095e-03,
+         1.1658e-02,  1.0204e-01, -1.2792e-01, -8.4430e-01, -1.2181e-01,
+        -1.6801e-02, -3.3279e-01, -1.5520e-01, -2.3131e-01, -1.9181e-01,
+        -1.8823e+00, -7.6746e-01,  9.9051e-02, -4.2125e-01, -1.9526e-01,
+         4.0071e+00, -1.8594e-01, -5.2287e-01, -3.1681e-01,  5.9213e-04,
+         7.4449e-03,  1.7778e-01, -1.5897e-01,  1.2041e-02, -5.4223e-02,
+        -2.9871e-01, -1.5749e-01, -3.4758e-01, -4.5637e-02, -4.4251e-01,
+         1.8785e-01,  2.7849e-03, -1.8411e-01, -1.1514e-01, -7.8581e-01])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-039"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>The number of word embeddings (400,000) and their dimension (50)</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-040">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>torch.Size([400000, 50])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-041">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">d_model</span> <span class="o">=</span> <span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">d_model</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>50</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-042"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We reserve three special symbols: padding, unknown, and the first classification token of BERT. See the lecture on transformers for a clarification.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-043">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">specials</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'[PAD]'</span><span class="p">,</span> <span class="s1">'[UNK]'</span><span class="p">,</span> <span class="s1">'[CLS]'</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-044">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove_words</span> <span class="o">=</span> <span class="n">specials</span> <span class="o">+</span> <span class="n">glove_words</span>
+<span class="n">glove_words</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>['[PAD]', '[UNK]', '[CLS]', 'the', ',', '.', 'of', 'to', 'and', 'in']</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-045"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We add the vectors for the special tokens to our tensor</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-046">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="n">d_model</span><span class="p">)),</span> <span class="n">glove</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-047">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>torch.Size([400003, 50])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-048">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+        0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+        0., 0.])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-049">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="p">:]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 4.1800e-01,  2.4968e-01, -4.1242e-01,  1.2170e-01,  3.4527e-01,
+        -4.4457e-02, -4.9688e-01, -1.7862e-01, -6.6023e-04, -6.5660e-01,
+         2.7843e-01, -1.4767e-01, -5.5677e-01,  1.4658e-01, -9.5095e-03,
+         1.1658e-02,  1.0204e-01, -1.2792e-01, -8.4430e-01, -1.2181e-01,
+        -1.6801e-02, -3.3279e-01, -1.5520e-01, -2.3131e-01, -1.9181e-01,
+        -1.8823e+00, -7.6746e-01,  9.9051e-02, -4.2125e-01, -1.9526e-01,
+         4.0071e+00, -1.8594e-01, -5.2287e-01, -3.1681e-01,  5.9213e-04,
+         7.4449e-03,  1.7778e-01, -1.5897e-01,  1.2041e-02, -5.4223e-02,
+        -2.9871e-01, -1.5749e-01, -3.4758e-01, -4.5637e-02, -4.4251e-01,
+         1.8785e-01,  2.7849e-03, -1.8411e-01, -1.1514e-01, -7.8581e-01])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-050"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Preprocessing">Preprocessing<a class="anchor-link" href="#Preprocessing">¶</a></h2><h3 id="Tokenization">Tokenization<a class="anchor-link" href="#Tokenization">¶</a></h3><p>You will now tokenize the sentences</p>
+<p>Write a regular expression that tokenizes the words, numbers, and punctuation. Use Unicode classes. Note that a punctuation is a single symbol while the words and numbers are sequences.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-051">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="c1"># Requires the 'regex' module (pip install regex), which supports \p{...} Unicode classes</span>
+<span class="n">pattern</span> <span class="o">=</span> <span class="sa">r</span><span class="s1">'\p</span><span class="si">{L}</span><span class="s1">[\p</span><span class="si">{L}</span><span class="s1">\p</span><span class="si">{M}</span><span class="s1">]*|\p</span><span class="si">{N}</span><span class="s1">+|\p</span><span class="si">{P}</span><span class="s1">'</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-052"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a tokenization function that takes a string as input and results a list of tokens. Set the string in lower case by default.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-053">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">tokenize</span><span class="p">(</span><span class="n">sentence</span><span class="p">,</span> <span class="n">pattern</span><span class="p">,</span> <span class="n">lc</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">lc</span><span class="p">:</span>
+        <span class="n">sentence</span> <span class="o">=</span> <span class="n">sentence</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="n">pattern</span><span class="p">,</span> <span class="n">sentence</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-054">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">tokenize</span><span class="p">(</span><span class="n">dataset_str</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">pattern</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>['a',
+ 'person',
+ 'on',
+ 'a',
+ 'horse',
+ 'jumps',
+ 'over',
+ 'a',
+ 'broken',
+ 'down',
+ 'airplane',
+ '.']</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-055"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a code that, for each sample of your dataset, builds a triple consisting of:</p>
+<ol>
+<li>The first tokenized sentence,</li>
+<li>The second one, and</li>
+<li>The class</li>
+</ol>
+<p>Build a list of all these triples to represent your dataset.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-056">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">dataset_tokens</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">s1</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">dataset_str</span><span class="p">:</span>
+    <span class="n">dataset_tokens</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">tokenize</span><span class="p">(</span><span class="n">s1</span><span class="p">,</span> <span class="n">pattern</span><span class="p">),</span> <span class="n">tokenize</span><span class="p">(</span><span class="n">s2</span><span class="p">,</span> <span class="n">pattern</span><span class="p">),</span> <span class="n">label</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-057">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(['a',
+  'person',
+  'on',
+  'a',
+  'horse',
+  'jumps',
+  'over',
+  'a',
+  'broken',
+  'down',
+  'airplane',
+  '.'],
+ ['a',
+  'person',
+  'is',
+  'training',
+  'his',
+  'horse',
+  'for',
+  'a',
+  'competition',
+  '.'],
+ 'neutral')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-058">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">dataset_tokens</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>5493</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-059"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h3 id="Indexing">Indexing<a class="anchor-link" href="#Indexing">¶</a></h3>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-060"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Build token-to-index <code>token2idx</code> and index-to-token <code>idx2token</code> dictionaries</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-061">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="c1"># Write your code</span>
+<span class="n">token2idx</span> <span class="o">=</span> <span class="p">{</span><span class="n">word</span><span class="p">:</span> <span class="n">idx</span> <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">word</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">glove_words</span><span class="p">)}</span>
+<span class="n">idx2token</span> <span class="o">=</span> <span class="p">{</span><span class="n">idx</span><span class="p">:</span> <span class="n">word</span> <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">word</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">glove_words</span><span class="p">)}</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-062">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">token2idx</span><span class="p">[</span><span class="s1">'the'</span><span class="p">],</span> <span class="n">token2idx</span><span class="p">[</span><span class="s1">'a'</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(3, 10)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-063">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">idx2token</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">idx2token</span><span class="p">[</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>('the', 'a')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-064"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Collect the set of all the labels (classes) from your dataset</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-065">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">labels</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">dataset_tokens</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">label</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">labels</span><span class="p">:</span>
+        <span class="n">labels</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">label</span><span class="p">)</span>
+<span class="n">labels</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-066">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">labels</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>['contradiction', 'entailment', 'neutral']</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-067"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Build label-to-index <code>label2idx</code> and index-to-label <code>idx2label</code> dictionaries</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-068">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">label2idx</span> <span class="o">=</span> <span class="p">{</span><span class="n">label</span><span class="p">:</span> <span class="n">idx</span> <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">labels</span><span class="p">)}</span>
+<span class="n">idx2label</span> <span class="o">=</span> <span class="p">{</span><span class="n">idx</span><span class="p">:</span> <span class="n">label</span> <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">labels</span><span class="p">)}</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-069">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">label2idx</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{'contradiction': 0, 'entailment': 1, 'neutral': 2}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-070">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">idx2label</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{0: 'contradiction', 1: 'entailment', 2: 'neutral'}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-071"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a function to convert:</p>
+<ul>
+<li>A list of tokens into a list of <code>LongTensor</code> indices and</li>
+<li>The class to a tensor.</li>
+</ul>
+<p>Your function should be able to handle two types: either a list or a string. The tokens are strored in a list and the class (label) is a string</p>
+<p>Note that an unknown token in GloVe should be mapped to the <code>UNK</code> symbol of index 1.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-072">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">convert_symbols</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">symbol2idx</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">symbols</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">symbol2idx</span><span class="p">[</span><span class="n">symbols</span><span class="p">])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">([</span><span class="n">symbol2idx</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">symbol</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">symbol</span> <span class="ow">in</span> <span class="n">symbols</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-073">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(['a',
+  'person',
+  'on',
+  'a',
+  'horse',
+  'jumps',
+  'over',
+  'a',
+  'broken',
+  'down',
+  'airplane',
+  '.'],
+ ['a',
+  'person',
+  'is',
+  'training',
+  'his',
+  'horse',
+  'for',
+  'a',
+  'competition',
+  '.'],
+ 'neutral')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-074"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We convert a list of tokens into a <code>LongTensor</code></p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-075">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">convert_symbols</span><span class="p">(</span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">token2idx</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+         7353,     5])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-076">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">convert_symbols</span><span class="p">(</span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">],</span> <span class="n">token2idx</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-077">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>'neutral'</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-078"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We convert a label string into a tensor</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-079">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">convert_symbols</span><span class="p">(</span><span class="n">dataset_tokens</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">],</span> <span class="n">label2idx</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor(2)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-080"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Unknown tokens have the index 1</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-081">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">tokenize</span><span class="p">(</span><span class="s1">'a person on a horsewww'</span><span class="p">,</span> <span class="n">pattern</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>['a', 'person', 'on', 'a', 'horsewww']</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-082">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">convert_symbols</span><span class="p">(</span><span class="n">tokenize</span><span class="p">(</span><span class="s1">'a person on a horsewww wxwx'</span><span class="p">,</span> <span class="n">pattern</span><span class="p">),</span> <span class="n">token2idx</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 10, 902,  16,  10,   1,   1])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-083"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Replace the tokens and labels in your dataset by their indices.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-084">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">dataset</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">s1_tokens</span><span class="p">,</span> <span class="n">s2_tokens</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">dataset_tokens</span><span class="p">:</span>
+    <span class="n">s1_idx</span> <span class="o">=</span> <span class="n">convert_symbols</span><span class="p">(</span><span class="n">s1_tokens</span><span class="p">,</span> <span class="n">token2idx</span><span class="p">)</span>
+    <span class="n">s2_idx</span> <span class="o">=</span> <span class="n">convert_symbols</span><span class="p">(</span><span class="n">s2_tokens</span><span class="p">,</span> <span class="n">token2idx</span><span class="p">)</span>
+    <span class="n">label_idx</span> <span class="o">=</span> <span class="n">convert_symbols</span><span class="p">(</span><span class="n">label</span><span class="p">,</span> <span class="n">label2idx</span><span class="p">)</span>
+    <span class="n">dataset</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">s1_idx</span><span class="p">,</span> <span class="n">s2_idx</span><span class="p">,</span> <span class="n">label_idx</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-085">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([    10,    902,     17,     25,     10,  19304,      4,   7490,     32,
+         119031,      5]),
+ tensor(0))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-086"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h3 id="PyTorch-Embedding-class">PyTorch <code>Embedding</code> class<a class="anchor-link" href="#PyTorch-Embedding-class">¶</a></h3>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-087"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We now store the GloVe vectors in a PyTorch <code>Embedding</code> object</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-088">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove_embs</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Embedding</span><span class="p">(</span><span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">0</span><span class="p">],</span>
+                          <span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">1</span><span class="p">],</span>
+                          <span class="n">padding_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">glove</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-089"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We access the embedding for <em>the</em> with its index</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-090">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">glove_embs</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">([</span><span class="mi">3</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([[ 4.1800e-01,  2.4968e-01, -4.1242e-01,  1.2170e-01,  3.4527e-01,
+         -4.4457e-02, -4.9688e-01, -1.7862e-01, -6.6023e-04, -6.5660e-01,
+          2.7843e-01, -1.4767e-01, -5.5677e-01,  1.4658e-01, -9.5095e-03,
+          1.1658e-02,  1.0204e-01, -1.2792e-01, -8.4430e-01, -1.2181e-01,
+         -1.6801e-02, -3.3279e-01, -1.5520e-01, -2.3131e-01, -1.9181e-01,
+         -1.8823e+00, -7.6746e-01,  9.9051e-02, -4.2125e-01, -1.9526e-01,
+          4.0071e+00, -1.8594e-01, -5.2287e-01, -3.1681e-01,  5.9213e-04,
+          7.4449e-03,  1.7778e-01, -1.5897e-01,  1.2041e-02, -5.4223e-02,
+         -2.9871e-01, -1.5749e-01, -3.4758e-01, -4.5637e-02, -4.4251e-01,
+          1.8785e-01,  2.7849e-03, -1.8411e-01, -1.1514e-01, -7.8581e-01]])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-091"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Baseline:-Mean-of-GloVe-Embeddings">Baseline: Mean of GloVe Embeddings<a class="anchor-link" href="#Baseline:-Mean-of-GloVe-Embeddings">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-092">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">s1_str</span> <span class="o">=</span> <span class="n">dataset_str</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">s2_str</span> <span class="o">=</span> <span class="n">dataset_str</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">s3_str</span> <span class="o">=</span> <span class="n">dataset_str</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span>
+<span class="n">s1_str</span><span class="p">,</span> <span class="n">s2_str</span><span class="p">,</span> <span class="n">s3_str</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>('A person on a horse jumps over a broken down airplane.',
+ 'A person is training his horse for a competition.',
+ 'neutral')</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-093">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">s1_idx</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">s2_idx</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">s3_idx</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span>
+<span class="n">s1_idx</span><span class="p">,</span> <span class="n">s2_idx</span><span class="p">,</span> <span class="n">s3_idx</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5]),
+ tensor(2))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-094"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a function that takes a list of indices and the GloVe embeddings as input and that computes the mean of the word embeddings</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-095">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code here</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mean_embs</span><span class="p">(</span><span class="n">input_idx</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">,</span> <span class="n">glove_embs</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Embedding</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">input_idx</span><span class="o">.</span><span class="n">ndim</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">input_idx</span> <span class="o">=</span> <span class="n">input_idx</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># platta ut om nödvändigt (sv: gör vektorn 1D)</span>
+    <span class="c1"># Hämta embeddingar för alla index</span>
+    <span class="n">embs</span> <span class="o">=</span> <span class="n">glove_embs</span><span class="p">(</span><span class="n">input_idx</span><span class="p">)</span>  <span class="c1"># (L, D)</span>
+    <span class="c1"># Maskera bort padding (sv: ignorera pad-token)</span>
+    <span class="n">pad_idx</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">glove_embs</span><span class="p">,</span> <span class="s1">'padding_idx'</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span>
+    <span class="n">mask</span> <span class="o">=</span> <span class="p">(</span><span class="n">input_idx</span> <span class="o">!=</span> <span class="n">pad_idx</span><span class="p">)</span>  <span class="c1"># True för riktiga ord</span>
+    <span class="k">if</span> <span class="n">mask</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># Om bara padding: returnera nollvektor i rätt device/dimension</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">embs</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">embs</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="c1"># Medelvärde över endast icke-padding positioner</span>
+    <span class="k">return</span> <span class="n">embs</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># (D,)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-096">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5]),
+ tensor(2))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-097">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">mean_embs</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">glove_embs</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 0.1988,  0.1043,  0.0180, -0.0851,  0.5251,  0.4551, -0.4729, -0.0604,
+         0.1335, -0.1824, -0.1023, -0.2145, -0.3953,  0.3100,  0.3126, -0.1235,
+        -0.1631,  0.1271, -0.8334, -0.5111,  0.0911,  0.1766, -0.1190, -0.1795,
+         0.2117, -1.6935, -0.1754,  0.3900,  0.4590, -0.1137,  3.0905, -0.0358,
+        -0.2404,  0.2918,  0.1015, -0.0099,  0.2168,  0.1239,  0.1565, -0.2061,
+        -0.1449,  0.0871, -0.1085,  0.1992, -0.0306, -0.2125,  0.1155, -0.3489,
+         0.2139, -0.1993])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-098"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a function to compute the cosine of two vectors. You will return <code>torch.tensor(0.0)</code> if one of the vectors is zero</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-099">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
+<span class="c1"># Write your code here</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">compute_cosine</span><span class="p">(</span><span class="n">v1</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">,</span> <span class="n">v2</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">:</span>
+    <span class="n">v1</span> <span class="o">=</span> <span class="n">v1</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">v2</span> <span class="o">=</span> <span class="n">v2</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="c1"># Kolla nollvektor (sv: undvik div/NaN)</span>
+    <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">v1</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="ow">or</span> <span class="n">torch</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">v2</span> <span class="o">==</span> <span class="mi">0</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">v1</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="c1"># Beräkna kosinuslikhet</span>
+    <span class="k">return</span> <span class="n">F</span><span class="o">.</span><span class="n">cosine_similarity</span><span class="p">(</span><span class="n">v1</span><span class="p">,</span> <span class="n">v2</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># skalar som tensor</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-100">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">v1</span> <span class="o">=</span> <span class="n">mean_embs</span><span class="p">(</span><span class="n">s1_idx</span><span class="p">,</span> <span class="n">glove_embs</span><span class="p">)</span>
+<span class="n">v2</span> <span class="o">=</span> <span class="n">mean_embs</span><span class="p">(</span><span class="n">s2_idx</span><span class="p">,</span> <span class="n">glove_embs</span><span class="p">)</span>
+<span class="n">v1</span><span class="p">,</span> <span class="n">v2</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([ 0.1988,  0.1043,  0.0180, -0.0851,  0.5251,  0.4551, -0.4729, -0.0604,
+          0.1335, -0.1824, -0.1023, -0.2145, -0.3953,  0.3100,  0.3126, -0.1235,
+         -0.1631,  0.1271, -0.8334, -0.5111,  0.0911,  0.1766, -0.1190, -0.1795,
+          0.2117, -1.6935, -0.1754,  0.3900,  0.4590, -0.1137,  3.0905, -0.0358,
+         -0.2404,  0.2918,  0.1015, -0.0099,  0.2168,  0.1239,  0.1565, -0.2061,
+         -0.1449,  0.0871, -0.1085,  0.1992, -0.0306, -0.2125,  0.1155, -0.3489,
+          0.2139, -0.1993]),
+ tensor([ 1.0878e-01,  3.7231e-01, -4.7114e-01, -1.3591e-02,  5.1340e-01,
+          3.7193e-01, -4.4592e-01, -5.9900e-02,  2.5352e-01, -1.3076e-01,
+          1.6231e-01,  2.3146e-03, -3.6474e-01,  2.3840e-03,  3.4653e-01,
+         -2.1769e-01,  2.5946e-02,  3.9537e-01, -6.9517e-01, -3.4811e-01,
+         -4.9454e-02,  1.4977e-01, -1.2447e-01,  8.1851e-02,  6.2581e-02,
+         -1.8692e+00, -3.1502e-01, -7.4079e-02,  1.2478e-01, -1.6717e-02,
+          3.3707e+00,  8.7725e-02, -4.0180e-01, -1.8131e-01,  2.5315e-01,
+          1.7589e-01,  2.2877e-01,  4.3286e-01, -1.6315e-02, -3.6988e-01,
+         -2.8208e-02,  3.1538e-02, -2.4721e-01,  2.5963e-01,  1.3792e-02,
+         -2.6431e-01,  1.7081e-02, -2.0042e-01,  1.6257e-01,  2.1471e-01]))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-101">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">compute_cosine</span><span class="p">(</span><span class="n">v1</span><span class="p">,</span> <span class="n">v2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor(0.9426)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-102"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We now compute the cosine of pairs for each class</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-103">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">cos_sim</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'entailment'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'neutral'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'contradiction'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+<span class="n">cnt</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'entailment'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'neutral'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'contradiction'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+<span class="k">for</span> <span class="n">data</span> <span class="ow">in</span> <span class="n">tqdm</span><span class="p">(</span><span class="n">dataset</span><span class="p">):</span>
+    <span class="n">cos_val</span> <span class="o">=</span> <span class="n">compute_cosine</span><span class="p">(</span>
+        <span class="n">mean_embs</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">glove_embs</span><span class="p">),</span>
+        <span class="n">mean_embs</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">glove_embs</span><span class="p">))</span>
+    <span class="n">class_name</span> <span class="o">=</span> <span class="n">idx2label</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()]</span>
+    <span class="n">cos_sim</span><span class="p">[</span><span class="n">class_name</span><span class="p">]</span> <span class="o">+=</span> <span class="n">cos_val</span>
+    <span class="n">cnt</span><span class="p">[</span><span class="n">class_name</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|████████████████████████████████████| 5493/5493 [00:00&lt;00:00, 10671.84it/s]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-104"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>You will comment these values in your report</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-105">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">cos_sim</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+    <span class="n">cos_sim</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">/=</span> <span class="n">cnt</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+<span class="n">cos_sim</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{'entailment': tensor(0.9453),
+ 'neutral': tensor(0.9385),
+ 'contradiction': tensor(0.9298)}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-106"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="SBERT:-The-Stacks">SBERT: The Stacks<a class="anchor-link" href="#SBERT:-The-Stacks">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-107"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>You will now create the SBERT architecture and replicate the pipeline in Fig. 1 in the paper. In the next cells, we walk through the figure from the bottom to the top.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-108"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>The first layer builds an input consisting of two sentences</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-109">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">p1</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">(</span>
+    <span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">token2idx</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">tokenize</span><span class="p">(</span><span class="s1">'the small cat'</span><span class="p">,</span> <span class="n">pattern</span><span class="p">))))</span>
+<span class="n">p2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">(</span>
+    <span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">token2idx</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">tokenize</span><span class="p">(</span><span class="s1">'the very big dog'</span><span class="p">,</span> <span class="n">pattern</span><span class="p">))))</span>
+<span class="n">p1</span><span class="p">,</span> <span class="n">p2</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   3,  360, 5453]), tensor([   3,  194,  368, 2929]))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-110"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Then we have the BERT layer. Using PyTorch classes, create an encoder of four layers where each layer has five heads. You will use the classes <code>TransformerEncoderLayer</code> and <code>TransformerEncoder</code>. The dimensionality <code>d_model</code> is 50 as this is the size of GloVe vectors.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-111">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">d_model</span> <span class="o">=</span> <span class="mi">50</span>
+<span class="n">encoder_layer</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoderLayer</span><span class="p">(</span><span class="n">d_model</span><span class="o">=</span><span class="n">d_model</span><span class="p">,</span> <span class="n">nhead</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+<span class="n">transformer_encoder</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoder</span><span class="p">(</span><span class="n">encoder_layer</span><span class="p">,</span> <span class="n">num_layers</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>torch/nn/modules/transformer.py:286: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.self_attn.batch_first was not True(use batch_first for better inference performance)
+  warnings.warn(f"enable_nested_tensor is True, but self.use_nested_tensor is False because {why_not_sparsity_fast_path}")
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-112">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">transformer_encoder</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>TransformerEncoder(
+  (layers): ModuleList(
+    (0-3): 4 x TransformerEncoderLayer(
+      (self_attn): MultiheadAttention(
+        (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+      )
+      (linear1): Linear(in_features=50, out_features=2048, bias=True)
+      (dropout): Dropout(p=0.1, inplace=False)
+      (linear2): Linear(in_features=2048, out_features=50, bias=True)
+      (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+      (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+      (dropout1): Dropout(p=0.1, inplace=False)
+      (dropout2): Dropout(p=0.1, inplace=False)
+    )
+  )
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-113"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We have now a BERT encoder. We associate each input index to an embedding. In the next cell, we create three embedding vectors correponding to three words.</p>
+<p>In the rest of the program, all our batches will have only one sample to eliminate the need for padding.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-114">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">src</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">d_model</span><span class="p">)</span>
+<span class="n">src</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([[0.7190, 0.3278, 0.2016, 0.6488, 0.9826, 0.6488, 0.8874, 0.1666, 0.1557,
+         0.7398, 0.7404, 0.1617, 0.2399, 0.9100, 0.8569, 0.4396, 0.6675, 0.0148,
+         0.3802, 0.1151, 0.1356, 0.7846, 0.2698, 0.9753, 0.9379, 0.7669, 0.9340,
+         0.3900, 0.2321, 0.1399, 0.3352, 0.1211, 0.0026, 0.7557, 0.5637, 0.5432,
+         0.3675, 0.1525, 0.6473, 0.7053, 0.3635, 0.4858, 0.1981, 0.8884, 0.8457,
+         0.2186, 0.0996, 0.2630, 0.4384, 0.2911],
+        [0.4362, 0.2510, 0.6417, 0.0968, 0.6678, 0.8362, 0.3426, 0.0991, 0.6848,
+         0.0624, 0.3659, 0.3945, 0.7976, 0.9094, 0.6740, 0.6072, 0.5842, 0.2294,
+         0.8472, 0.2283, 0.9113, 0.2735, 0.7870, 0.4487, 0.0299, 0.7500, 0.7672,
+         0.7039, 0.9611, 0.9809, 0.9015, 0.5742, 0.0936, 0.9707, 0.5613, 0.9013,
+         0.7352, 0.9504, 0.8022, 0.7747, 0.6476, 0.3313, 0.7735, 0.0575, 0.9034,
+         0.4547, 0.1310, 0.7695, 0.3334, 0.8056],
+        [0.9466, 0.0152, 0.8557, 0.1303, 0.8296, 0.6411, 0.9631, 0.2991, 0.5064,
+         0.2079, 0.8395, 0.3019, 0.1666, 0.9638, 0.8112, 0.6563, 0.4292, 0.6172,
+         0.1664, 0.6415, 0.7475, 0.6336, 0.3749, 0.5428, 0.9754, 0.4325, 0.6068,
+         0.9068, 0.5836, 0.4461, 0.3065, 0.4198, 0.3254, 0.0333, 0.4974, 0.2149,
+         0.0348, 0.5554, 0.6107, 0.0865, 0.2684, 0.1540, 0.8190, 0.7428, 0.3574,
+         0.8731, 0.2212, 0.1363, 0.2705, 0.8982]])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-115"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We pass it to the encoder to encode the input into three vectors of the same size</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-116">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">out</span> <span class="o">=</span> <span class="n">transformer_encoder</span><span class="p">(</span><span class="n">src</span><span class="p">)</span>
+<span class="n">out</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([[-4.8264e-01,  4.5002e-01, -6.3709e-01,  1.6493e+00,  6.7215e-01,
+          8.6217e-01,  6.9647e-01, -5.8659e-01,  1.2311e+00, -5.3525e-01,
+         -7.3264e-02, -9.5797e-01, -4.7201e-01,  1.7571e+00,  3.4681e-01,
+         -1.8773e+00, -6.4653e-01, -1.0690e+00, -3.6574e-01,  8.3459e-02,
+          1.4419e-01,  2.1819e+00, -1.0517e+00, -4.2245e-01,  9.8954e-01,
+          1.4431e+00,  1.5382e+00, -2.7035e-01, -8.8408e-01, -8.8504e-01,
+          4.0290e-01,  1.1855e+00, -6.6923e-01, -3.2056e-01,  1.9698e+00,
+          7.3110e-01, -1.7201e+00, -2.5356e-01, -6.2806e-02, -5.7360e-01,
+         -8.2843e-01,  5.8134e-01, -8.2644e-01,  7.6758e-01, -1.7611e-01,
+         -1.4592e-01,  8.9308e-01, -1.6991e+00, -9.1544e-02, -1.9925e+00],
+        [-2.4878e-01,  8.5218e-01,  2.5658e-01,  5.7187e-01, -2.7233e-01,
+          1.6138e+00, -4.0222e-01,  3.7941e-01,  1.3096e+00, -2.0754e+00,
+         -1.5236e+00, -1.1250e+00,  1.8192e+00,  1.2225e+00, -7.2653e-01,
+         -5.0177e-01, -1.1263e+00, -5.7934e-01, -4.6312e-01,  5.9112e-01,
+          7.3067e-01, -1.0494e+00, -1.8015e+00, -1.4890e+00, -7.7320e-01,
+          1.0703e+00,  7.2864e-01,  2.6332e-01, -6.2454e-01, -8.4903e-01,
+          2.4184e-01,  8.1413e-01, -8.2953e-01,  7.6623e-01,  2.2326e+00,
+          2.4481e+00, -4.1153e-01,  6.8582e-01, -6.4738e-01, -3.0064e-01,
+          5.8923e-01,  6.1663e-01,  1.4394e-01, -1.1726e+00, -6.7380e-01,
+          5.1155e-01,  4.3835e-02, -9.7239e-01,  3.6204e-02,  9.9574e-02],
+        [ 7.3746e-02,  5.3365e-01,  9.1401e-01,  1.0660e+00,  1.4254e+00,
+          9.4549e-01,  3.4120e-01,  5.8046e-01,  8.1384e-01, -1.1624e+00,
+         -2.3072e-01, -1.3458e+00, -7.9660e-01,  2.2006e+00, -5.6584e-01,
+         -8.0034e-01, -4.0760e-01, -9.2229e-01, -1.1044e+00,  5.6919e-01,
+          2.6319e+00,  8.5592e-02, -7.0361e-01, -5.2777e-01,  1.3806e+00,
+         -1.0043e-01, -4.4789e-01,  8.7878e-01, -7.5093e-01, -9.4911e-01,
+          6.1567e-02,  1.3288e+00, -9.8410e-01, -1.7328e+00,  1.0880e+00,
+          1.3252e+00, -1.9860e+00, -1.1734e+00,  1.6556e-01, -1.0095e+00,
+          8.5608e-02, -1.3429e-01,  1.5028e-01, -5.2386e-04, -1.3420e+00,
+          1.3703e+00,  2.5574e-01, -7.1289e-01, -1.7413e-01, -2.0631e-01]],
+       grad_fn=&lt;NativeLayerNormBackward0&gt;)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-117"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write a statement that will compute the mean of these embeddings. You will use the <code>mean(dim)</code> method</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-118">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">out</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([-0.2192,  0.6120,  0.1778,  1.0957,  0.6084,  1.1405,  0.2118,  0.1244,
+         1.1182, -1.2577, -0.6092, -1.1429,  0.1835,  1.7267, -0.3152, -1.0598,
+        -0.7268, -0.8569, -0.6444,  0.4146,  1.1689,  0.4060, -1.1856, -0.8131,
+         0.5323,  0.8043,  0.6063,  0.2906, -0.7532, -0.8944,  0.2354,  1.1095,
+        -0.8276, -0.4290,  1.7634,  1.5015, -1.3725, -0.2470, -0.1815, -0.6279,
+        -0.0512,  0.3546, -0.1774, -0.1352, -0.7306,  0.5787,  0.3976, -1.1281,
+        -0.0765, -0.6998], grad_fn=&lt;MeanBackward1&gt;)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-119"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Once we have understood the first steps of SBERT, we can implement them in a class.</p>
+<p>In the next cell, write the <code>forward()</code> method that takes the two sentences as input in the form of two <code>LongTensor</code> of indices.</p>
+<ol>
+<li>Extract their embeddings from the GloVe embedding matrix.</li>
+<li>Encode them with the transformer, and</li>
+<li>Compute their respective mean. You will call these vectors $\mathbf{u}$ and $\mathbf{v}$</li>
+<li>Return these two vectors of means.</li>
+</ol>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-120">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write the forward method</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">SBERT</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">nbr_classes</span><span class="p">,</span> <span class="n">glove</span><span class="p">,</span> <span class="n">d_model</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">nhead</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">num_layers</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">d_model</span> <span class="o">=</span> <span class="n">d_model</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Embedding</span><span class="p">(</span>
+            <span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">0</span><span class="p">],</span>
+            <span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">1</span><span class="p">],</span>
+            <span class="n">padding_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">glove</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">encoder_layer</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoderLayer</span><span class="p">(</span><span class="n">d_model</span><span class="p">,</span> <span class="n">nhead</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoder</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">encoder_layer</span><span class="p">,</span> <span class="n">num_layers</span><span class="o">=</span><span class="n">num_layers</span><span class="p">)</span>
+        <span class="c1"># We do not use this last line for now</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fc</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">d_model</span><span class="p">,</span> <span class="n">nbr_classes</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">):</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">u</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        
+        <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="n">v</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-121">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span> <span class="o">=</span> <span class="n">SBERT</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">glove</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-122">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>SBERT(
+  (embeddings): Embedding(400003, 50)
+  (encoder_layer): TransformerEncoderLayer(
+    (self_attn): MultiheadAttention(
+      (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+    )
+    (linear1): Linear(in_features=50, out_features=2048, bias=True)
+    (dropout): Dropout(p=0.1, inplace=False)
+    (linear2): Linear(in_features=2048, out_features=50, bias=True)
+    (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (dropout1): Dropout(p=0.1, inplace=False)
+    (dropout2): Dropout(p=0.1, inplace=False)
+  )
+  (transformer_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-3): 4 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+        )
+        (linear1): Linear(in_features=50, out_features=2048, bias=True)
+        (dropout): Dropout(p=0.1, inplace=False)
+        (linear2): Linear(in_features=2048, out_features=50, bias=True)
+        (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.1, inplace=False)
+        (dropout2): Dropout(p=0.1, inplace=False)
+      )
+    )
+  )
+  (fc): Linear(in_features=150, out_features=3, bias=True)
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-123">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5]),
+ tensor(2))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-124">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">u</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="n">sbert</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-125">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">u</span><span class="p">,</span> <span class="n">v</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([ 0.4285,  0.8739, -0.3348,  1.4403,  0.1447, -0.4578,  0.5550,  0.2056,
+         -0.0611,  0.7958, -0.8135,  0.1565, -0.9958,  1.1458,  0.7009,  0.8647,
+         -0.7125, -0.4216, -1.2646,  0.3869, -1.9941, -0.6837,  1.7623, -1.0035,
+          1.7283, -0.9249, -0.2799,  1.2234, -0.5151, -0.6032,  1.8118, -0.9680,
+         -0.8145,  0.7615, -2.4301, -0.0921,  0.7684,  0.6660,  0.9433, -0.7208,
+         -0.6542, -0.2125, -0.9368,  0.8029,  0.8308, -0.8728, -0.7544,  0.4976,
+          0.2703, -0.2426], grad_fn=&lt;MeanBackward1&gt;),
+ tensor([ 0.6604,  0.8195, -0.4812,  1.8529,  0.1891, -0.1266,  0.9584,  0.2877,
+          0.2714,  0.4899, -1.0144,  0.0983, -0.7556,  0.4223,  0.7377,  0.9647,
+         -0.7256, -0.5272, -1.0665,  0.4694, -2.3645, -0.7187,  1.3872, -0.7611,
+          1.6171, -1.1080, -0.2297,  0.9855, -0.7253, -0.0261,  1.7694, -0.8846,
+         -0.8452,  0.6148, -2.5525,  0.6277,  0.9062,  0.9452,  1.2394, -0.7495,
+         -0.4699, -0.4040, -1.2207,  0.4653,  1.0611, -0.7614, -1.0794,  0.1873,
+         -0.4892,  0.0588], grad_fn=&lt;MeanBackward1&gt;))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-126"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write the code that concatenate <code>u</code>, <code>v</code>, and <code>|u-v|</code></p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-127">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">u</span> <span class="o">-</span> <span class="n">v</span><span class="p">)])</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([ 0.4285,  0.8739, -0.3348,  1.4403,  0.1447, -0.4578,  0.5550,  0.2056,
+        -0.0611,  0.7958, -0.8135,  0.1565, -0.9958,  1.1458,  0.7009,  0.8647,
+        -0.7125, -0.4216, -1.2646,  0.3869, -1.9941, -0.6837,  1.7623, -1.0035,
+         1.7283, -0.9249, -0.2799,  1.2234, -0.5151, -0.6032,  1.8118, -0.9680,
+        -0.8145,  0.7615, -2.4301, -0.0921,  0.7684,  0.6660,  0.9433, -0.7208,
+        -0.6542, -0.2125, -0.9368,  0.8029,  0.8308, -0.8728, -0.7544,  0.4976,
+         0.2703, -0.2426,  0.6604,  0.8195, -0.4812,  1.8529,  0.1891, -0.1266,
+         0.9584,  0.2877,  0.2714,  0.4899, -1.0144,  0.0983, -0.7556,  0.4223,
+         0.7377,  0.9647, -0.7256, -0.5272, -1.0665,  0.4694, -2.3645, -0.7187,
+         1.3872, -0.7611,  1.6171, -1.1080, -0.2297,  0.9855, -0.7253, -0.0261,
+         1.7694, -0.8846, -0.8452,  0.6148, -2.5525,  0.6277,  0.9062,  0.9452,
+         1.2394, -0.7495, -0.4699, -0.4040, -1.2207,  0.4653,  1.0611, -0.7614,
+        -1.0794,  0.1873, -0.4892,  0.0588,  0.2319,  0.0544,  0.1464,  0.4126,
+         0.0445,  0.3312,  0.4034,  0.0822,  0.3325,  0.3059,  0.2009,  0.0581,
+         0.2402,  0.7235,  0.0369,  0.1000,  0.0131,  0.1057,  0.1981,  0.0825,
+         0.3704,  0.0349,  0.3751,  0.2423,  0.1112,  0.1830,  0.0502,  0.2379,
+         0.2103,  0.5771,  0.0424,  0.0834,  0.0307,  0.1467,  0.1224,  0.7199,
+         0.1379,  0.2792,  0.2961,  0.0287,  0.1843,  0.1915,  0.2839,  0.3376,
+         0.2303,  0.1115,  0.3251,  0.3103,  0.7595,  0.3014],
+       grad_fn=&lt;CatBackward0&gt;)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-128"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Logistic-regression-head">Logistic regression head<a class="anchor-link" href="#Logistic-regression-head">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-129"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We are now ready to add the logistic regression head. Complement the <code>forward()</code> method so that it concatenates, $\mathbf{u}$, $\mathbf{v}$, and $\mathbf{|u - v|}$ and outputs three classes. You have only two lines to add.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-130">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write the forward() method</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">SBERT</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">nbr_classes</span><span class="p">,</span> <span class="n">glove</span><span class="p">,</span> <span class="n">d_model</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">nhead</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">num_layers</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">d_model</span> <span class="o">=</span> <span class="n">d_model</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Embedding</span><span class="p">(</span><span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">0</span><span class="p">],</span>
+                                       <span class="n">glove</span><span class="o">.</span><span class="n">size</span><span class="p">()[</span><span class="mi">1</span><span class="p">],</span>
+                                       <span class="n">padding_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">glove</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">encoder_layer</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoderLayer</span><span class="p">(</span><span class="n">d_model</span><span class="p">,</span> <span class="n">nhead</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">TransformerEncoder</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">encoder_layer</span><span class="p">,</span> <span class="n">num_layers</span><span class="o">=</span><span class="n">num_layers</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fc</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">d_model</span><span class="p">,</span> <span class="n">nbr_classes</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">):</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span><span class="p">(</span><span class="n">u</span><span class="p">)</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">u</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        
+        <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">embeddings</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">transformer_encoder</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="n">v</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        
+        <span class="n">x</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">u</span> <span class="o">-</span> <span class="n">v</span><span class="p">)])</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">fc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-131">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span> <span class="o">=</span> <span class="n">SBERT</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">glove</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-132">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>SBERT(
+  (embeddings): Embedding(400003, 50)
+  (encoder_layer): TransformerEncoderLayer(
+    (self_attn): MultiheadAttention(
+      (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+    )
+    (linear1): Linear(in_features=50, out_features=2048, bias=True)
+    (dropout): Dropout(p=0.1, inplace=False)
+    (linear2): Linear(in_features=2048, out_features=50, bias=True)
+    (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (dropout1): Dropout(p=0.1, inplace=False)
+    (dropout2): Dropout(p=0.1, inplace=False)
+  )
+  (transformer_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-3): 4 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+        )
+        (linear1): Linear(in_features=50, out_features=2048, bias=True)
+        (dropout): Dropout(p=0.1, inplace=False)
+        (linear2): Linear(in_features=2048, out_features=50, bias=True)
+        (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.1, inplace=False)
+        (dropout2): Dropout(p=0.1, inplace=False)
+      )
+    )
+  )
+  (fc): Linear(in_features=150, out_features=3, bias=True)
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-133">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5]),
+ tensor(2))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-134"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We apply the complete model and we have three outputs</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-135">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([0.0225, 0.5387, 0.1324], grad_fn=&lt;ViewBackward0&gt;)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-136"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Training-SBERT">Training SBERT<a class="anchor-link" href="#Training-SBERT">¶</a></h2><p>We now train the model</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-137">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span><span class="o">.</span><span class="n">train</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>SBERT(
+  (embeddings): Embedding(400003, 50)
+  (encoder_layer): TransformerEncoderLayer(
+    (self_attn): MultiheadAttention(
+      (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+    )
+    (linear1): Linear(in_features=50, out_features=2048, bias=True)
+    (dropout): Dropout(p=0.1, inplace=False)
+    (linear2): Linear(in_features=2048, out_features=50, bias=True)
+    (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (dropout1): Dropout(p=0.1, inplace=False)
+    (dropout2): Dropout(p=0.1, inplace=False)
+  )
+  (transformer_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-3): 4 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+        )
+        (linear1): Linear(in_features=50, out_features=2048, bias=True)
+        (dropout): Dropout(p=0.1, inplace=False)
+        (linear2): Linear(in_features=2048, out_features=50, bias=True)
+        (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.1, inplace=False)
+        (dropout2): Dropout(p=0.1, inplace=False)
+      )
+    )
+  )
+  (fc): Linear(in_features=150, out_features=3, bias=True)
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-138">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">loss_fn</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">()</span>    <span class="c1"># cross entropy loss</span>
+<span class="n">optimizer</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><span class="n">sbert</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="n">lr</span><span class="o">=</span><span class="mf">0.00002</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-139">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>(tensor([   10,   902,    16,    10,  2870, 11073,    77,    10,  2324,   138,
+          7353,     5]),
+ tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5]),
+ tensor(2))</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-140"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Write the training loop. You will process one sample at a time to simplify it i.e. no batch. Record the training loss.</p>
+<p>A better design would use a <code>Dataset</code> object. We will see this construct in the last laboratory.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-141">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Write your code</span>
+<span class="n">ce_train_loss</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">epoch</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">):</span>
+    <span class="n">loss_train</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">s1</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">tqdm</span><span class="p">(</span><span class="n">dataset</span><span class="p">):</span>
+        <span class="n">optimizer</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">()</span>
+        <span class="n">output</span> <span class="o">=</span> <span class="n">sbert</span><span class="p">(</span><span class="n">s1</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span>
+        <span class="n">loss</span> <span class="o">=</span> <span class="n">loss_fn</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">label</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="n">loss</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+        <span class="n">optimizer</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+        <span class="n">loss_train</span> <span class="o">+=</span> <span class="n">loss</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+    
+    <span class="n">loss_train</span> <span class="o">/=</span> <span class="nb">len</span><span class="p">(</span><span class="n">dataset</span><span class="p">)</span>
+    <span class="n">ce_train_loss</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">loss_train</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">loss_train</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|███████████████████████████████████████| 5493/5493 [01:39&lt;00:00, 55.47it/s]
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>1.054923759904603
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|███████████████████████████████████████| 5493/5493 [01:55&lt;00:00, 47.53it/s]
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>0.9810673782231323
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|███████████████████████████████████████| 5493/5493 [01:39&lt;00:00, 55.27it/s]
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>0.9421171972508772
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|███████████████████████████████████████| 5493/5493 [01:32&lt;00:00, 59.55it/s]
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>0.9106216864565775
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|███████████████████████████████████████| 5493/5493 [06:11&lt;00:00, 14.78it/s]</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>0.8849384972371939
+</pre>
+</div>
+</div>
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-142">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="o">%</span><span class="n">pip</span> <span class="n">install</span> <span class="n">matplotlib</span>   <span class="c1"># or: !pip install matplotlib</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stdout output_text">
+<pre>Matplotlib was available in the original environment.
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-143">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">ce_train_loss</span><span class="p">)),</span>
+            <span class="n">ce_train_loss</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="s1">'b'</span><span class="p">,</span> <span class="n">marker</span><span class="o">=</span><span class="s1">'x'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s1">'Loss'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s1">'Epochs'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s1">'Cross entropy'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_png output_subarea">
+<img alt="No description has been provided for this image" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAkgAAAHHCAYAAABEEKc/AAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjEwLjcsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvTLEjVAAAAAlwSFlzAAAPYQAAD2EBqD+naQAAPqxJREFUeJzt3XtcVXW+//H3BuViCopyle0FNTXzkjfCyjQpvBwni+4eI7U6OkgpzZg8stRmGmY6U+qkWdNFZjQnMy9dLAwxcFTMQklNZbyleAG1X4KiorLX7w+OO/cClG3AZuPr+Xisx7C/67vW+nxdw4N3a33X2hbDMAwBAADAzsPVBQAAANQ1BCQAAAATAhIAAIAJAQkAAMCEgAQAAGBCQAIAADAhIAEAAJgQkAAAAEwISAAAACYEJAAAABMCEoB6JyUlRRaLRd99952rSwHgpghIAAAAJgQkAAAAEwISgOvSli1bNGTIEPn5+alx48YaNGiQNm7c6NDnwoULmjFjhjp06CAfHx81b95ct99+u9LS0ux98vPzNXr0aIWHh8vb21uhoaG699579eOPP9byiABUpwauLgAAatsPP/ygO+64Q35+fpo8ebIaNmyot99+WwMGDFBmZqYiIyMlSdOnT1dycrKefPJJ9e3bV0VFRfruu++0efNm3X333ZKk2NhY/fDDD0pISFCbNm107NgxpaWl6eDBg2rTpo0LRwng17AYhmG4uggAqE4pKSkaPXq0vv32W/Xu3bvc+vvuu09ffPGFdu7cqYiICEnS0aNH1bFjR91yyy3KzMyUJPXo0UPh4eH6/PPPKzzOyZMn1axZM/3v//6vfve739XcgADUOm6xAbiulJaW6quvvtKIESPs4UiSQkND9dhjj2ndunUqKiqSJDVt2lQ//PCDdu/eXeG+fH195eXlpYyMDP3888+1Uj+A2kFAAnBdOX78uM6cOaOOHTuWW9e5c2fZbDbl5eVJkl5++WWdPHlSN954o7p27arf//732rp1q72/t7e3/vKXv+jLL79UcHCw+vfvr1dffVX5+fm1Nh4ANYOABACV6N+/v/bu3av3339fN998s95991317NlT7777rr3PxIkT9Z///EfJycny8fHRiy++qM6dO2vLli0urBzAr0VAAnBdCQwMVKNGjZSbm1tu3a5du+Th4SGr1WpvCwgI0OjRo/Wvf/1LeXl56tatm6ZPn+6wXbt27fTcc8/pq6++0vbt23X+/Hm99tprNT0UADWIgATguuLp6al77rlHn3zyicOj+AUFBVq0aJFuv/12+fn5SZJ++uknh20bN26s9u3bq6SkRJJ05swZnTt3zqFPu3bt1KRJE3sfAO6Jx/wB1Fvvv/++UlNTy7VPnz5daWlpuv322/Xb3/5WDRo00Ntvv62SkhK9+uqr9n433XSTBgwYoF69eikgIEDfffedPv74Y02YMEGS9J///EeDBg3SQw89pJtuukkNGjTQ8uXLVVBQoEceeaTWxgmg+vGYP4B659Jj/pXJy8vT8ePHlZSUpPXr18tmsykyMlKvvPKKoqKi7P1eeeUVffrpp/rPf/6jkpIStW7dWqNGjdLvf/97NWzYUD/99JOmTZum9PR05eXlqUGDBurUqZOee+45Pfjgg7UxVAA1hIAEAABgwhwkAAAAEwISAACACQEJAADAhIAEAABgQkACAAAwISABAACY8KLIa2Sz2XTkyBE1adJEFovF1eUAAIAqMAxDp06dUlhYmDw8Kr9OREC6RkeOHHH4viYAAOA+8vLyFB4eXul6AtI1atKkiaSyf+BL39sEAADqtqKiIlmtVvvf8coQkK7Rpdtqfn5+BCQAANzM1abHMEkbAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgFQHFBZKhw5VvO7QobL1AACg9hCQXKywUBo8WLrzTikvz3FdXl5Z++DBhCQAAGoTAcnFTp2Sjh2T9u2TBgz4JSTl5ZV93revbP2pU66sEgCA6wsBycXCw6WMDCki4peQtGHDL+EoIqJsfXi4a+sEAOB60sDVBUCyWstC0KVQdNttZe2XwpHV6sLiAAC4DnEFqY6wWqUFCxzbFiwgHAEA4AoEpDoiL08aNcqxbdSo8hO3AQBAzSMg1QGXT8iOiJDWr3eck0RIAgCgdhGQXOzQofITsvv1Kz9xu7L3JAEAgOrHJG0Xa9JECgoq+/nyCdmXT9wOCirrBwAAaodLryCtXbtWw4cPV1hYmCwWi1asWHHVbTIyMtSzZ095e3urffv2SklJcVg/ffp0WSwWh6VTp04Ofc6dO6f4+Hg1b95cjRs3VmxsrAoKCqpxZFXn7y+lpkqZmeUnZFutZe2pqWX9AABA7XBpQCouLlb37t01d+7cKvXfv3+/hg0bpoEDByonJ0cTJ07Uk08+qVWrVjn069Kli44ePWpf1q1b57B+0qRJ+uyzz7RkyRJlZmbqyJEjuv/++6ttXM7y96/8PUfh4YQjAABqm0tvsQ0ZMkRDhgypcv+33npLbdu21WuvvSZJ6ty5s9atW6eZM2cqJibG3q9BgwYKCQmpcB+FhYV67733tGjRIt11112SpPnz56tz587auHGjbr311l8xIgAAUB+41STtrKwsRUdHO7TFxMQoKyvLoW337t0KCwtTRESERo4cqYMHD9rXZWdn68KFCw776dSpk1q1alVuPwAA4PrkVpO08/PzFRwc7NAWHBysoqIinT17Vr6+voqMjFRKSoo6duyoo0ePasaMGbrjjju0fft2NWnSRPn5+fLy8lLTpk3L7Sc/P7/SY5eUlKikpMT+uaioqFrHBgAA6g63CkhVcfktu27duikyMlKtW7fWRx99pLFjx17zfpOTkzVjxozqKBEAANRxbnWLLSQkpNzTZgUFBfLz85Ovr2+F2zRt2lQ33nij9uzZY9/H+fPndfLkyXL7qWzekiQlJSWpsLDQvuTx9kYAAOottwpIUVFRSk9Pd2hLS0tTVFRUpducPn1ae/fuVWhoqCSpV69eatiwocN+cnNzdfDgwSvux9vbW35+fg4LAACon1x6i+306dP2KztS2WP8OTk5CggIUKtWrZSUlKTDhw/rn//8pyRp3LhxmjNnjiZPnqwxY8ZozZo1+uijj7Ry5Ur7Pn73u99p+PDhat26tY4cOaJp06bJ09NTjz76qCTJ399fY8eOVWJiogICAuTn56eEhARFRUXxBBsAAJDk4oD03XffaeDAgfbPiYmJkqS4uDilpKTo6NGjDk+gtW3bVitXrtSkSZM0e/ZshYeH691333V4xP/QoUN69NFH9dNPPykwMFC33367Nm7cqMDAQHufmTNnysPDQ7GxsSopKVFMTIzefPPNWhgxAABwBxbDMAxXF+GOioqK5O/vr8LCQm63AQDgJqr699ut5iABAADUBgISAACACQEJAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgAQAAGBCQAIAADAhIAEAAJgQkAAAAEwISAAAACYEJAAAABMCEgAAgAkBCQAAwISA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SKdPn9aePXvsn/fv36+cnBwFBASoVatWSkpK0uHDh/XPf/5TkjRu3DjNmTNHkydP1pgxY7RmzRp99NFHWrlypX0fiYmJiouLU+/evdW3b1/NmjVLxcXFGj16tCTJ399fY8eOVWJiogICAuTn56eEhARFRUVV+Qk2AABQv7k0IH333XcaOHCg/XNiYqIkKS4uTikpKTp69KgOHjxoX9+2bVutXLlSkyZN0uzZsxUeHq53331XMTEx9j4PP/ywjh8/rpdeekn5+fnq0aOHUlNTHSZuz5w5Ux4eHoqNjVVJSYliYmL05ptv1sKIAQCAO6gz70FyN7wHCQAA91Mv34MEAABQGwhIAAAAJgQkAAAAEwISAACACQEJAADAhIAEAABg4nRAiouL09q1a2uiFgAAgDrB6YBUWFio6OhodejQQX/60590+PDhmqgLAADAZZwOSCtWrNDhw4c1fvx4LV68WG3atNGQIUP08ccf68KFCzVRIwAAQK26pjlIgYGBSkxM1Pfff69vvvlG7du316hRoxQWFqZJkyZp9+7d1V0nAABArflVk7SPHj2qtLQ0paWlydPTU0OHDtW2bdt00003aebMmdVVIwAAQK1yOiBduHBBS5cu1X/913+pdevWWrJkiSZOnKgjR47oH//4h1avXq2PPvpIL7/8ck3UCwAAUOMaOLtBaGiobDabHn30UW3atEk9evQo12fgwIFq2rRpNZQHAABQ+5wOSDNnztSDDz4oHx+fSvs0bdpU+/fv/1WFAQAAuIrTAWnUqFH2n/Py8iRJVqu1+ioCAABwMafnIF28eFEvvvii/P391aZNG7Vp00b+/v6aOnUqj/kDAIB6wekrSAkJCVq2bJleffVVRUVFSZKysrI0ffp0/fTTT5o3b161FwkAAFCbLIZhGM5s4O/vrw8//FBDhgxxaP/iiy/06KOPqrCwsFoLrKuKiork7++vwsJC+fn5ubocAABQBVX9++30LTZvb2+1adOmXHvbtm3l5eXl7O4AAADqHKcD0oQJE/SHP/xBJSUl9raSkhK98sormjBhQrUWBwAA4ApOz0HasmWL0tPTFR4eru7du0uSvv/+e50/f16DBg3S/fffb++7bNmy6qsUAACgljgdkJo2barY2FiHNh7zBwAA9YnTAWn+/Pk1UQcAAECd4XRAuuT48ePKzc2VJHXs2FGBgYHVVhQAAIArOT1Ju7i4WGPGjFFoaKj69++v/v37KywsTGPHjtWZM2dqokYAAIBa5XRASkxMVGZmpj777DOdPHlSJ0+e1CeffKLMzEw999xzNVEjAABArXL6RZEtWrTQxx9/rAEDBji0f/3113rooYd0/Pjx6qyvzuJFkbhcYaF06pQUHl5+3aFDUpMmkr9/7dcFAHBUYy+KPHPmjIKDg8u1BwUFcYsN16XCQmnwYOnOO6X/+/5mu7y8svbBg8v6AQDcg9MBKSoqStOmTdO5c+fsbWfPntWMGTPs380GXE9OnZKOHZP27ZMGDPglJOXllX3et69s/alTrqwSAOAMp59imzVrlgYPHlzuRZE+Pj5atWpVtRcI1HXh4VJGxi9haMAAacECadSoss8REWXrK7r9BgCom5yegySV3Wb74IMPtGvXLklS586dNXLkSPn6+lZ7gXUVc5BgdvkVo0suhSPepQoAdUNV/347dQXpwoUL6tSpkz7//HM99dRTv7pIoD6xWsuuHN122y9tCxYQjgDAHTk1B6lhw4YOc48A/CIvr+y22uVGjSo/cRsAUPc5PUk7Pj5ef/nLX3Tx4sWaqAdwS5ffXouIkNavL/tf88RtAIB7cHqS9rfffqv09HR99dVX6tq1q2644QaH9cuWLau24gB3cOiQYzi6NOfIPHE7M5OJ2gDgLpwOSE2bNlVsbGxN1AK4pSZNpKCgsp8vn5B9eUgKCirrBwBwD9f0FBt4ig2OeJM2ALiHGnuT9l133aWTJ09WeMC77rrL2d0B9YK/f+W3z8LDCUcA4G6cDkgZGRk6f/58ufZz587p3//+d7UUBQAA4EpVDkhbt27V1q1bJUk7duywf966dau2bNmi9957Ty1btnS6gLlz56pNmzby8fFRZGSkNm3aVGnfCxcu6OWXX1a7du3k4+Oj7t27KzU11aFPmzZtZLFYyi3x8fH2PgMGDCi3fty4cU7XDgAA6qcqT9Lu0aOHPUxUdCvN19dXb7zxhlMHX7x4sRITE/XWW28pMjJSs2bNUkxMjHJzcxV0adbrZaZOnaqFCxfqnXfeUadOnbRq1Srdd9992rBhg2655RZJZU/ZlZaW2rfZvn277r77bj344IMO+3rqqaf08ssv2z83atTIqdoBAED9VeVJ2gcOHJBhGIqIiNCmTZsUGBhoX+fl5aWgoCB5eno6dfDIyEj16dNHc+bMkSTZbDZZrVYlJCRoypQp5fqHhYXphRdecLgaFBsbK19fXy1cuLDCY0ycOFGff/65du/eLYvFIqnsClKPHj00a9Ysp+q9HJO0AQBwP9X+VSOtW7eWVBZiqsP58+eVnZ2tpKQke5uHh4eio6OVlZVV4TYlJSXy8fFxaPP19dW6desqPcbChQuVmJhoD0eXfPDBB1q4cKFCQkI0fPhwvfjii1e8ilRSUqKSkhL756KioquOEQAAuCen34MkSbt379bXX3+tY8eOlQtML730UpX2ceLECZWWlio4ONihPTg42P4luGYxMTF6/fXX1b9/f7Vr107p6elatmyZwy21y61YsUInT57UE0884dD+2GOPqXXr1goLC9PWrVv1/PPPKzc394ovuUxOTtaMGTOqNDYAAODenH4P0jvvvKPx48erRYsWCgkJcbgyY7FYtHnz5irt58iRI2rZsqU2bNigqKgoe/vkyZOVmZmpb775ptw2x48f11NPPaXPPvtMFotF7dq1U3R0tN5//32dPXu2XP+YmBh5eXnps88+u2Ita9as0aBBg7Rnzx61a9euwj4VXUGyWq3cYgMAwI1U+y22S/74xz/qlVde0fPPP/+rCmzRooU8PT1VUFDg0F5QUKCQkJAKtwkMDNSKFSt07tw5/fTTTwoLC9OUKVMUERFRru+BAwe0evXqKn31SWRkpCRdMSB5e3vL29v7qvsCAADuz+n3IP3888/lngi7Fl5eXurVq5fS09PtbTabTenp6Q5XlCri4+Ojli1b6uLFi1q6dKnuvffecn3mz5+voKAgDRs27Kq15OTkSJJCQ0OdGwQAAKiXnA5IDz74oL766qtqOXhiYqLeeecd/eMf/9DOnTs1fvx4FRcXa/To0ZKkxx9/3GES9zfffKNly5Zp3759+ve//63BgwfLZrNp8uTJDvu12WyaP3++4uLi1KCB40WyvXv36g9/+IOys7P1448/6tNPP9Xjjz+u/v37q1u3btUyLgAA4N6cvsXWvn17vfjii9q4caO6du2qhg0bOqx/5plnqryvhx9+WMePH9dLL72k/Px89ejRQ6mpqfaJ2wcPHpSHxy8Z7ty5c5o6dar27dunxo0ba+jQoVqwYIGaNm3qsN/Vq1fr4MGDGjNmTLljenl5afXq1Zo1a5aKi4tltVoVGxurqVOnOvGvAAAA6jOnJ2m3bdu28p1ZLNq3b9+vLsod8B4kAADcT41N0t6/f/+vKgwAAKCuc3oO0iXnz59Xbm6uLl68WJ31AAAAuJzTAenMmTMaO3asGjVqpC5duujgwYOSpISEBP35z3+u9gIBAABqm9MBKSkpSd9//70yMjIcvvYjOjpaixcvrtbiAAAAXMHpOUgrVqzQ4sWLdeuttzq8RbtLly7au3dvtRYHAADgCk5fQTp+/LiCgoLKtRcXF5f7QlgAAAB35HRA6t27t1auXGn/fCkUvfvuu1d9AzYAAIA7cPoW25/+9CcNGTJEO3bs0MWLFzV79mzt2LFDGzZsUGZmZk3UCAAAUKucvoJ0++23KycnRxcvXlTXrl311VdfKSgoSFlZWerVq1dN1AgAAFCrnH6TNsrwJm0AANxPVf9+X/OLIgEAAOorAhIAAIAJAQkAAMCEgAQAAGDyqwNSUVGRVqxYoZ07d1ZHPQAAAC7ndEB66KGHNGfOHEnS2bNn1bt3bz300EPq1q2bli5dWu0FAgAA1DanA9LatWt1xx13SJKWL18uwzB08uRJ/e1vf9Mf//jHai8QAACgtjkdkAoLCxUQECBJSk1NVWxsrBo1aqRhw4Zp9+7d1V4gAABAbXM6IFmtVmVlZam4uFipqam65557JEk///yzfHx8qr1AAACA2ub0d7FNnDhRI0eOVOPGjdW6dWsNGDBAUtmtt65du1Z3fQAAALXO6YD029/+Vn379lVeXp7uvvtueXiUXYSKiIhgDhIAAKgXfvV3sZWWlmrbtm1q3bq1mjVrVl111Xl8FxsAAO6nxr6LbeLEiXrvvfcklYWjO++8Uz179pTValVGRsY1FwwAAFBXOB2QPv74Y3Xv3l2S9Nlnn2n//v3atWuXJk2apBdeeKHaCwQAAKhtTgekEydOKCQkRJL0xRdf6MEHH9SNN96oMWPGaNu2bdVeIAAAQG1zOiAFBwdrx44dKi0tVWpqqu6++25J0pkzZ+Tp6VntBQIAANQ2p59iGz16tB566CGFhobKYrEoOjpakvTNN9+oU6dO1V4gAABAbXM6IE2fPl0333yz8vLy9OCDD8rb21uS5OnpqSlTplR7gQAAALXtVz/mf73iMX8AANxPjT3mL0mZmZkaPny42rdvr/bt2+s3v/mN/v3vf19zsQAAAHWJ0wFp4cKFio6OVqNGjfTMM8/omWeeka+vrwYNGqRFixbVRI0AAAC1yulbbJ07d9bTTz+tSZMmObS//vrreuedd7Rz585qLbCu4hYbAADup8Zuse3bt0/Dhw8v1/6b3/xG+/fvd3Z3AAAAdY7TAclqtSo9Pb1c++rVq2W1WqulKAAAAFdy+jH/5557Ts8884xycnLUr18/SdL69euVkpKi2bNnV3uBAAAAtc3pgDR+/HiFhITotdde00cffSSpbF7S4sWLde+991Z7gQAAALXNqYB08eJF/elPf9KYMWO0bt26mqoJAADApZyag9SgQQO9+uqrunjxYk3VAwAA4HJOT9IeNGiQMjMzq62AuXPnqk2bNvLx8VFkZKQ2bdpUad8LFy7o5ZdfVrt27eTj46Pu3bsrNTXVoc/06dNlsVgcFvN3xJ07d07x8fFq3ry5GjdurNjYWBUUFFTbmAAAgHtzeg7SkCFDNGXKFG3btk29evXSDTfc4LD+N7/5TZX3tXjxYiUmJuqtt95SZGSkZs2apZiYGOXm5iooKKhc/6lTp2rhwoV655131KlTJ61atUr33XefNmzYoFtuucXer0uXLlq9evUvg2zgOMxJkyZp5cqVWrJkifz9/TVhwgTdf//9Wr9+fZVrBwAA9ZfTL4r08Kj8opPFYlFpaWmV9xUZGak+ffpozpw5kiSbzSar1aqEhIQKv/g2LCxML7zwguLj4+1tsbGx8vX11cKFCyWVXUFasWKFcnJyKjxmYWGhAgMDtWjRIj3wwAOSpF27dqlz587KysrSrbfeWqXaeVEkAADup8ZeFGmz2SpdnAlH58+fV3Z2tqKjo38pxsND0dHRysrKqnCbkpIS+fj4OLT5+vqWmzC+e/duhYWFKSIiQiNHjtTBgwft67Kzs3XhwgWH43bq1EmtWrWq9LiXjl1UVOSwAACA+umavqy2Opw4cUKlpaUKDg52aA8ODlZ+fn6F28TExOj111/X7t27ZbPZlJaWpmXLluno0aP2PpGRkUpJSVFqaqrmzZun/fv364477tCpU6ckSfn5+fLy8lLTpk2rfFxJSk5Olr+/v33hpZgAANRfVQ5Ia9as0U033VThlZPCwkJ16dJFa9eurdbizGbPnq0OHTqoU6dO8vLy0oQJEzR69GiH235DhgzRgw8+qG7duikmJkZffPGFTp48aX9n07VKSkpSYWGhfcnLy/u1wwEAAHVUlQPSrFmz9NRTT1V4v87f31//8z//o5kzZ1b5wC1atJCnp2e5p8cKCgoUEhJS4TaBgYFasWKFiouLdeDAAe3atUuNGzdWREREpcdp2rSpbrzxRu3Zs0eSFBISovPnz+vkyZNVPq4keXt7y8/Pz2EBAAD1U5UD0vfff6/BgwdXuv6ee+5RdnZ2lQ/s5eWlXr16OXyvm81mU3p6uqKioq64rY+Pj1q2bKmLFy9q6dKlV3yD9+nTp7V3716FhoZKknr16qWGDRs6HDc3N1cHDx686nEBAMD1ocqP+RcUFKhhw4aV76hBAx0/ftypgycmJiouLk69e/dW3759NWvWLBUXF2v06NGSpMcff1wtW7ZUcnKyJOmbb77R4cOH1aNHDx0+fFjTp0+XzWbT5MmT7fv83e9+p+HDh6t169Y6cuSIpk2bJk9PTz366KOSyq52jR07VomJiQoICJCfn58SEhIUFRVV5SfYAABA/VblgNSyZUtt375d7du3r3D91q1b7Vdpqurhhx/W8ePH9dJLLyk/P189evRQamqqfeL2wYMHHeYXnTt3TlOnTtW+ffvUuHFjDR06VAsWLHCYcH3o0CE9+uij+umnnxQYGKjbb79dGzduVGBgoL3PzJkz5eHhodjYWJWUlCgmJkZvvvmmU7UDAID6q8rvQUpISFBGRoa+/fbbco/anz17Vn379tXAgQP1t7/9rUYKrWt4DxIAAO6nqn+/qxyQCgoK1LNnT3l6emrChAnq2LGjpLKXLM6dO1elpaXavHlzucf26ysCEgAA7qeqf7+rfIstODhYGzZs0Pjx45WUlKRLucpisSgmJkZz5869bsIRAACo35z6LrbWrVvriy++0M8//6w9e/bIMAx16NBBzZo1q6n6AAAAap3TX1YrSc2aNVOfPn2quxYAAIA6wWVfNQIAdUlhoXToUMXrDh0qWw/g+kFAAnDdKyyUBg+W7rxTMn+LUF5eWfvgwYQk4HpCQAJw3Tt1Sjp2TNq3Txow4JeQlJdX9nnfvrL1//ed1wCuAwQkANe98HApI0OKiPglJG3Y8Es4iogoWx8e7to6AdSea5qkDQD1jdVaFoIuhaLbbitrvxSOrFYXFgeg1nEFCQD+j9UqLVjg2LZgAeEIuB4RkADg/+TlSaNGObaNGlV+4jaA+o+ABABynJAdESGtX+84J4mQBFxfCEgArnuHDpWfkN2vX/mJ25W9JwlA/cMkbQDXvSZNpKCgsp8vn5B9+cTtoKCyfgCuDwQkANc9f38pNbXsPUfmR/mtVikzsywc+fu7pj4AtY+ABAAqCz+VBSDefwRcf5iDBAAAYEJAAgAAMCEgAQAAmBCQAAAATAhIAAAAJgQkAAAAEwISAACACQEJAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgAQAAGBCQAIAADAhIAEAAJgQkAAAAEwISAAAACYEJAAAABOXB6S5c+eqTZs28vHxUWRkpDZt2lRp3wsXLujll19Wu3bt5OPjo+7duys1NdWhT3Jysvr06aMmTZooKChII0aMUG5urkOfAQMGyGKxOCzjxo2rkfEBAAD349KAtHjxYiUmJmratGnavHmzunfvrpiYGB07dqzC/lOnTtXbb7+tN954Qzt27NC4ceN03333acuWLfY+mZmZio+P18aNG5WWlqYLFy7onnvuUXFxscO+nnrqKR09etS+vPrqqzU6VgAA4D4shmEYrjp4ZGSk+vTpozlz5kiSbDabrFarEhISNGXKlHL9w8LC9MILLyg+Pt7eFhsbK19fXy1cuLDCYxw/flxBQUHKzMxU//79JZVdQerRo4dmzZp1zbUXFRXJ399fhYWF8vPzu+b9AACA2lPVv98uu4J0/vx5ZWdnKzo6+pdiPDwUHR2trKysCrcpKSmRj4+PQ5uvr6/WrVtX6XEKCwslSQEBAQ7tH3zwgVq0aKGbb75ZSUlJOnPmzLUOBQAA1DMNXHXgEydOqLS0VMHBwQ7twcHB2rVrV4XbxMTE6PXXX1f//v3Vrl07paena9myZSotLa2wv81m08SJE3Xbbbfp5ptvtrc/9thjat26tcLCwrR161Y9//zzys3N1bJlyyqtt6SkRCUlJfbPRUVFzgwXAAC4EZcFpGsxe/ZsPfXUU+rUqZMsFovatWun0aNH6/3336+wf3x8vLZv317uCtPTTz9t/7lr164KDQ3VoEGDtHfvXrVr167CfSUnJ2vGjBnVNxgAAFBnuewWW4sWLeTp6amCggKH9oKCAoWEhFS4TWBgoFasWKHi4mIdOHBAu3btUuPGjRUREVGu74QJE/T555/r66+/Vnh4+BVriYyMlCTt2bOn0j5JSUkqLCy0L3l5eVcbIgAAcFMuC0heXl7q1auX0tPT7W02m03p6emKioq64rY+Pj5q2bKlLl68qKVLl+ree++1rzMMQxMmTNDy5cu1Zs0atW3b9qq15OTkSJJCQ0Mr7ePt7S0/Pz+HBQAA1E8uvcWWmJiouLg49e7dW3379tWsWbNUXFys0aNHS5Ief/xxtWzZUsnJyZKkb775RocPH1aPHj10+PBhTZ8+XTabTZMnT7bvMz4+XosWLdInn3yiJk2aKD8/X5Lk7+8vX19f7d27V4sWLdLQoUPVvHlzbd26VZMmTVL//v3VrVu32v9HAAAAdY5LA9LDDz+s48eP66WXXlJ+fr569Oih1NRU+8TtgwcPysPjl4tc586d09SpU7Vv3z41btxYQ4cO1YIFC9S0aVN7n3nz5kkqe5T/cvPnz9cTTzwhLy8vrV692h7GrFarYmNjNXXq1BofLwAAcA8ufQ+SO+M9SAAAuJ86/x4kAACAuoqABAAAYEJAAgAAMCEgAQAAmBCQAAAATAhIAAAAJgQkAAAAEwISAACACQEJAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgAQAqBcKC6VDhyped+hQ2XqgqghIAAC3V1goDR4s3XmnlJfnuC4vr6x98GBCEqqOgAQAcHunTknHjkn79kkDBvwSkvLyyj7v21e2/tQpV1YJd0JAAgC4vfBwKSNDioj4JSRt2PBLOIqIKFsfHu7aOuE+Gri6AAAAqoPVWhaCLoWi224ra78UjqxWFxYHt8MVJABAvWG1SgsWOLYtWEA4gvMISACAeiMvTxo1yrFt1KjyE7eBqyEgAQDqhcsnZEdESOvXO85JIiTBGQQkAIDbO3So/ITsfv3KT9yu7D1JgBmTtAEAbq9JEykoqOznyydkXz5xOyiorB9QFQQkAIDb8/eXUlPL3nNkfpTfapUyM8vCkb+/a+qD+yEgAQDqBX//ygMQ7z+Cs5iDBAAAYEJAAgAAMCEgAQAAmBCQAAAATAhIAAAAJgQkAAAAEwISAACACQEJAADAhIAEAABgQkACAAAwcXlAmjt3rtq0aSMfHx9FRkZq06ZNlfa9cOGCXn75ZbVr104+Pj7q3r27UlNTnd7nuXPnFB8fr+bNm6tx48aKjY1VQUFBtY8NAAC4J5cGpMWLFysxMVHTpk3T5s2b1b17d8XExOjYsWMV9p86darefvttvfHGG9qxY4fGjRun++67T1u2bHFqn5MmTdJnn32mJUuWKDMzU0eOHNH9999f4+MFAADuwWIYhuGqg0dGRqpPnz6aM2eOJMlms8lqtSohIUFTpkwp1z8sLEwvvPCC4uPj7W2xsbHy9fXVwoULq7TPwsJCBQYGatGiRXrggQckSbt27VLnzp2VlZWlW2+9tUq1FxUVyd/fX4WFhfLz8/tV/w4AAKB2VPXvt8uuIJ0/f17Z2dmKjo7+pRgPD0VHRysrK6vCbUpKSuTj4+PQ5uvrq3Xr1lV5n9nZ2bpw4YJDn06dOqlVq1aVHvfSsYuKihwWAABQP7ksIJ04cUKlpaUKDg52aA8ODlZ+fn6F28TExOj111/X7t27ZbPZlJaWpmXLluno0aNV3md+fr68vLzUtGnTKh9XkpKTk+Xv729frFars0MGAABuwuWTtJ0xe/ZsdejQQZ06dZKXl5cmTJig0aNHy8Oj5oeRlJSkwsJC+5KXl1fjxwQAAK7hsoDUokULeXp6lnt6rKCgQCEhIRVuExgYqBUrVqi4uFgHDhzQrl271LhxY0VERFR5nyEhITp//rxOnjxZ5eNKkre3t/z8/BwWAABQP7ksIHl5ealXr15KT0+3t9lsNqWnpysqKuqK2/r4+Khly5a6ePGili5dqnvvvbfK++zVq5caNmzo0Cc3N1cHDx686nEBAMD1oYErD56YmKi4uDj17t1bffv21axZs1RcXKzRo0dLkh5//HG1bNlSycnJkqRvvvlGhw8fVo8ePXT48GFNnz5dNptNkydPrvI+/f39NXbsWCUmJiogIEB+fn5KSEhQVFRUlZ9gAwAA9ZtLA9LDDz+s48eP66WXXlJ+fr569Oih1NRU+yTrgwcPOswvOnfunKZOnap9+/apcePGGjp0qBYsWOAw4fpq+5SkmTNnysPDQ7GxsSopKVFMTIzefPPNWhs3AACo21z6HiR3xnuQAABwP3X+PUgAAAB1FQEJAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgAQAAGBCQAIAADAhIAEAAJgQkAAAAEwISAAAACYEJAAAABMCEgAAgAkBCQAAwISABAAAXK6wUDp0qOJ1hw6Vra9NBCQAAOBShYXS4MHSnXdKeXmO6/LyytoHD67dkERAAgAALnXqlHTsmLRvnzRgwC8hKS+v7PO+fWXrT52qvZoISAAAwKXCw6WMDCki4peQtGHDL+EoIqJsfXh47dXUoPYOBQAAUDGrtSwEXQpFt91W1n4pHFmttVsPV5AAAECdYLVKCxY4ti1YUPvhSCIgAQCAOiIvTxo1yrFt1KjyE7drAwEJAAC43OUTsiMipPXrHeck1XZIIiABAACXOnSo/ITsfv3KT9yu7D1JNYFJ2gAAwKWaNJGCgsp+vnxC9uUTt4OCyvrVFgISAABwKX9/KTW17D1H5kf5rVYpM7MsHPn7115NBCQAAOBy/v6VB6DafP/RJcxBAgAAMCEgAQAAmBCQAAAATAhIAAAAJgQkAAAAEwISAACACQEJAADAhIAEAABgQkACAAAw4U3a18gwDElSUVGRiysBAABVdenv9qW/45UhIF2jU6dOSZKsl75RDwAAuI1Tp07J/wpf7mYxrhahUCGbzaYjR46oSZMmslgs1bbfoqIiWa1W5eXlyc/Pr9r2W5fU9zEyPvdX38dY38cn1f8xMr5rZxiGTp06pbCwMHl4VD7TiCtI18jDw0PhNfjteX5+fvXy//SXq+9jZHzur76Psb6PT6r/Y2R81+ZKV44uYZI2AACACQEJAADAhIBUx3h7e2vatGny9vZ2dSk1pr6PkfG5v/o+xvo+Pqn+j5Hx1TwmaQMAAJhwBQkAAMCEgAQAAGBCQAIAADAhIAEAAJgQkFxg7ty5atOmjXx8fBQZGalNmzZdsf+SJUvUqVMn+fj4qGvXrvriiy9qqdJr58wYU1JSZLFYHBYfH59arNY5a9eu1fDhwxUWFiaLxaIVK1ZcdZuMjAz17NlT3t7eat++vVJSUmq8zmvl7PgyMjLKnT+LxaL8/PzaKdhJycnJ6tOnj5o0aaKgoCCNGDFCubm5V93OXX4Pr2V87vY7OG/ePHXr1s3+EsGoqCh9+eWXV9zGXc6f5Pz43O38mf35z3+WxWLRxIkTr9ivts8hAamWLV68WImJiZo2bZo2b96s7t27KyYmRseOHauw/4YNG/Too49q7Nix2rJli0aMGKERI0Zo+/bttVx51Tk7RqnsbalHjx61LwcOHKjFip1TXFys7t27a+7cuVXqv3//fg0bNkwDBw5UTk6OJk6cqCeffFKrVq2q4UqvjbPjuyQ3N9fhHAYFBdVQhb9OZmam4uPjtXHjRqWlpenChQu65557VFxcXOk27vR7eC3jk9zrdzA8PFx//vOflZ2dre+++0533XWX7r33Xv3www8V9nen8yc5Pz7Jvc7f5b799lu9/fbb6tat2xX7ueQcGqhVffv2NeLj4+2fS0tLjbCwMCM5ObnC/g899JAxbNgwh7bIyEjjf/7nf2q0zl/D2THOnz/f8Pf3r6XqqpckY/ny5VfsM3nyZKNLly4ObQ8//LARExNTg5VVj6qM7+uvvzYkGT///HOt1FTdjh07ZkgyMjMzK+3jjr+Hl1RlfO78O3hJs2bNjHfffbfCde58/i650vjc9fydOnXK6NChg5GWlmbceeedxrPPPltpX1ecQ64g1aLz588rOztb0dHR9jYPDw9FR0crKyurwm2ysrIc+ktSTExMpf1d7VrGKEmnT59W69atZbVar/pfSu7G3c7hterRo4dCQ0N19913a/369a4up8oKCwslSQEBAZX2cedzWJXxSe77O1haWqoPP/xQxcXFioqKqrCPO5+/qoxPcs/zFx8fr2HDhpU7NxVxxTkkINWiEydOqLS0VMHBwQ7twcHBlc7XyM/Pd6q/q13LGDt27Kj3339fn3zyiRYuXCibzaZ+/frp0KFDtVFyjavsHBYVFens2bMuqqr6hIaG6q233tLSpUu1dOlSWa1WDRgwQJs3b3Z1aVdls9k0ceJE3Xbbbbr55psr7eduv4eXVHV87vg7uG3bNjVu3Fje3t4aN26cli9frptuuqnCvu54/pwZnzuevw8//FCbN29WcnJylfq74hw2qLE9A1UUFRXl8F9G/fr1U+fOnfX222/rD3/4gwsrQ1V07NhRHTt2tH/u16+f9u7dq5kzZ2rBggUurOzq4uPjtX37dq1bt87VpdSIqo7PHX8HO3bsqJycHBUWFurjjz9WXFycMjMzKw0R7saZ8bnb+cvLy9Ozzz6rtLS0Oj2ZnIBUi1q0aCFPT08VFBQ4tBcUFCgkJKTCbUJCQpzq72rXMkazhg0b6pZbbtGePXtqosRaV9k59PPzk6+vr4uqqll9+/at86FjwoQJ+vzzz7V27VqFh4dfsa+7/R5Kzo3PzB1+B728vNS+fXtJUq9evfTtt99q9uzZevvtt8v1dcfz58z4zOr6+cvOztaxY8fUs2dPe1tpaanWrl2rOXPmqKSkRJ6eng7buOIccoutFnl5ealXr15KT0+3t9lsNqWnp1d6bzkqKsqhvySlpaVd8V60K13LGM1KS0u1bds2hYaG1lSZtcrdzmF1yMnJqbPnzzAMTZgwQcuXL9eaNWvUtm3bq27jTufwWsZn5o6/gzabTSUlJRWuc6fzV5krjc+srp+/QYMGadu2bcrJybEvvXv31siRI5WTk1MuHEkuOoc1Nv0bFfrwww8Nb29vIyUlxdixY4fx9NNPG02bNjXy8/MNwzCMUaNGGVOmTLH3X79+vdGgQQPjr3/9q7Fz505j2rRpRsOGDY1t27a5aghX5ewYZ8yYYaxatcrYu3evkZ2dbTzyyCOGj4+P8cMPP7hqCFd06tQpY8uWLcaWLVsMScbrr79ubNmyxThw4IBhGIYxZcoUY9SoUfb++/btMxo1amT8/ve/N3bu3GnMnTvX8PT0NFJTU101hCtydnwzZ840VqxYYezevdvYtm2b8eyzzxoeHh7G6tWrXTWEKxo/frzh7+9vZGRkGEePHrUvZ86csfdx59/Daxmfu/0OTpkyxcjMzDT2799vbN261ZgyZYphsViMr776yjAM9z5/huH8+Nzt/FXE/BRbXTiHBCQXeOONN4xWrVoZXl5eRt++fY2NGzfa1915551GXFycQ/+PPvrIuPHGGw0vLy+jS5cuxsqVK2u5Yuc5M8aJEyfa+wYHBxtDhw41Nm/e7IKqq+bSY+3m5dKY4uLijDvvvLPcNj169DC8vLyMiIgIY/78+bVed1U5O76//OUvRrt27QwfHx8jICDAGDBggLFmzRrXFF8FFY1NksM5ceffw2sZn7v9Do4ZM8Zo3bq14eXlZQQGBhqDBg2yhwfDcO/zZxjOj8/dzl9FzAGpLpxDi2EYRs1dnwIAAHA/zEECAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMCEgAQA18hisWjFihWuLgNADSAgAXBLTzzxhCwWS7ll8ODBri4NQD3QwNUFAMC1Gjx4sObPn+/Q5u3t7aJqANQnXEEC4La8vb0VEhLisDRr1kxS2e2vefPmaciQIfL19VVERIQ+/vhjh+23bdumu+66S76+vmrevLmefvppnT592qHP+++/ry5dusjb21uhoaGaMGGCw/oTJ07ovvvuU6NGjdShQwd9+umn9nU///yzRo4cqcDAQPn6+qpDhw7lAh2AuomABKDeevHFFxUbG6vvv/9eI0eO1COPPKKdO3dKkoqLixUTE6NmzZrp22+/1ZIlS7R69WqHADRv3jzFx8fr6aef1rZt2/Tpp5+qffv2DseYMWOGHnroIW3dulVDhw7VyJEj9f/+3/+zH3/Hjh368ssvtXPnTs2bN08tWrSovX8AANeuRr8KFwBqSFxcnOHp6WnccMMNDssrr7xiGEbZt9qPGzfOYZvIyEhj/PjxhmEYxt///nejWbNmxunTp+3rV65caXh4eBj5+fmGYRhGWFiY8cILL1RagyRj6tSp9s+nT582JBlffvmlYRiGMXz4cGP06NHVM2AAtYo5SADc1sCBAzVv3jyHtoCAAPvPUVFRDuuioqKUk5MjSdq5c6e6d++uG264wb7+tttuk81mU25uriwWi44cOaJBgwZdsYZu3brZf77hhhvk5+enY8eOSZLGjx+v2NhYbd68Wffcc49GjBihfv36XdNYAdQuAhIAt3XDDTeUu+VVXXx9favUr2HDhg6fLRaLbDabJGnIkCE6cOCAvvjiC6WlpWnQoEGKj4/XX//612qvF0D1Yg4SgHpr48aN5T537txZktS5c2d9//33Ki4utq9fv369PDw81LFjRzVp0kRt2rRRenr6r6ohMDBQcXFxWrhwoWbNmqW///3vv2p/AGoHV5AAuK2SkhLl5+c7tDVo0MA+EXrJkiXq3bu3br/9dn3wwQfatGmT3nvvPUnSyJEjNW3aNMXFxWn69Ok6fvy4EhISNGrUKAUHB0uSpk+frnHjxikoKEhDhgzRqVOntH79eiUkJFSpvpdeekm9evVSly5dVFJSos8//9we0ADUbQQkAG4rNTVVoaGhDm0dO3bUrl27JJU9Yfbhhx/qt7/9rUJDQ/Wvf/1LN910kySpUaNGWrVqlZ599ln16dNHjRo1UmxsrF5//XX7vuLi4nTu3DnNnDlTv/vd79SiRQs98MADVa7Py8tLSUlJ+vHHH+Xr66s77rhDH374YTWMHEBNsxiGYbi6CACobhaLRcuXL9eIESNcXQoAN8QcJAAAABMCEgAAgAlzkADUS8weAPBrcAUJAADAhIAEAABgQkACAAAwISABAACYEJAAAABMCEgAAAAmBCQAAAATAhIAAIAJAQkAAMDk/wPWu56AJJluugAAAABJRU5ErkJggg=="/>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-144">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">torch</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">sbert</span><span class="p">,</span> <span class="s1">'sbert_mini.pt'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-145">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert_saved</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s1">'sbert_mini.pt'</span><span class="p">,</span> <span class="n">weights_only</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-146">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert_saved</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>SBERT(
+  (embeddings): Embedding(400003, 50)
+  (encoder_layer): TransformerEncoderLayer(
+    (self_attn): MultiheadAttention(
+      (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+    )
+    (linear1): Linear(in_features=50, out_features=2048, bias=True)
+    (dropout): Dropout(p=0.1, inplace=False)
+    (linear2): Linear(in_features=2048, out_features=50, bias=True)
+    (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+    (dropout1): Dropout(p=0.1, inplace=False)
+    (dropout2): Dropout(p=0.1, inplace=False)
+  )
+  (transformer_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-3): 4 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=50, out_features=50, bias=True)
+        )
+        (linear1): Linear(in_features=50, out_features=2048, bias=True)
+        (dropout): Dropout(p=0.1, inplace=False)
+        (linear2): Linear(in_features=2048, out_features=50, bias=True)
+        (norm1): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((50,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.1, inplace=False)
+        (dropout2): Dropout(p=0.1, inplace=False)
+      )
+    )
+  )
+  (fc): Linear(in_features=150, out_features=3, bias=True)
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-147">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([  10,  902,   17,  791,   29, 2870,   13,   10,  994,    5])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-148">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sbert</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([-0.7178, -1.1951,  1.1669], grad_fn=&lt;ViewBackward0&gt;)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-149"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We write a function to apply the model to a sentence.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-150">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">encode_sbert</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">token_indices</span><span class="p">):</span>
+    <span class="n">model</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">embeddings</span><span class="p">(</span><span class="n">token_indices</span><span class="p">)</span>
+        <span class="n">v</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">transformer_encoder</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">v</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-151">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">encode_sbert</span><span class="p">(</span><span class="n">sbert</span><span class="p">,</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([-0.7254,  0.4196, -0.4073, -1.3846,  1.2579,  0.7867,  0.6994,  0.2764,
+         0.3659, -1.1453, -0.9670, -1.1095, -0.0647, -0.1633,  0.9014,  0.1765,
+        -1.3909, -2.0600, -0.2388,  0.7449,  0.1852,  1.1173,  0.2407, -0.8716,
+        -0.5961, -0.2424,  0.2282, -0.3474,  0.4960, -0.5308,  1.3634, -0.1632,
+        -0.6688,  0.9496, -0.1286,  0.7618,  0.9958,  0.0482,  0.7408, -0.8055,
+         0.8961, -0.3192,  0.7986,  0.8734,  0.1300, -0.0039, -0.6653,  0.1530,
+        -0.9001,  0.2872])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-152">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">idx2label</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{0: 'contradiction', 1: 'entailment', 2: 'neutral'}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-153"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>We apply the model to all our pairs and, for each pair, we compute the cosine of the resulting embeddings</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-154">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">cos_sim</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'entailment'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'neutral'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'contradiction'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+<span class="n">cnt</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'entailment'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'neutral'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s1">'contradiction'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+<span class="n">sbert</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+
+<span class="k">for</span> <span class="n">data</span> <span class="ow">in</span> <span class="n">tqdm</span><span class="p">(</span><span class="n">dataset</span><span class="p">):</span>
+    <span class="n">cos_val</span> <span class="o">=</span> <span class="n">compute_cosine</span><span class="p">(</span>
+        <span class="n">encode_sbert</span><span class="p">(</span><span class="n">sbert</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span>
+        <span class="n">encode_sbert</span><span class="p">(</span><span class="n">sbert</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+    <span class="n">cos_sim</span><span class="p">[</span><span class="n">idx2label</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()]]</span> <span class="o">+=</span> <span class="n">cos_val</span>
+    <span class="n">cnt</span><span class="p">[</span><span class="n">idx2label</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()]]</span> <span class="o">+=</span> <span class="mi">1</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_subarea output_stream output_stderr output_text">
+<pre>100%|██████████████████████████████████████| 5493/5493 [00:41&lt;00:00, 132.82it/s]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-155">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">cos_sim</span><span class="p">,</span> <span class="n">cnt</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>({'entailment': tensor(1257.4921),
+  'neutral': tensor(981.2217),
+  'contradiction': tensor(785.5638)},
+ {'entailment': 1839.0, 'neutral': 1821.0, 'contradiction': 1833.0})</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-156">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">cos_sim</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+    <span class="n">cos_sim</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">/=</span> <span class="n">cnt</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+<span class="n">cos_sim</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>{'entailment': tensor(0.6838),
+ 'neutral': tensor(0.5388),
+ 'contradiction': tensor(0.4286)}</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-157"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Applying-the-Embedder-to-Sentences">Applying the Embedder to Sentences<a class="anchor-link" href="#Applying-the-Embedder-to-Sentences">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-158">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">sentences</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"The weather is lovely today."</span><span class="p">,</span>
+    <span class="s2">"It's so sunny outside!"</span><span class="p">,</span>
+    <span class="s2">"He drove to the stadium."</span><span class="p">,</span>
+<span class="p">]</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-159">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">tokenized_sents</span> <span class="o">=</span> <span class="p">[</span><span class="n">tokenize</span><span class="p">(</span><span class="n">sent</span><span class="p">,</span> <span class="n">pattern</span><span class="p">)</span> <span class="k">for</span> <span class="n">sent</span> <span class="ow">in</span> <span class="n">sentences</span><span class="p">]</span>
+<span class="n">tokenized_sents</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>[['the', 'weather', 'is', 'lovely', 'today', '.'],
+ ['it', "'", 's', 'so', 'sunny', 'outside', '!'],
+ ['he', 'drove', 'to', 'the', 'stadium', '.']]</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-160">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">indexed_sents</span> <span class="o">=</span> <span class="p">[</span><span class="n">convert_symbols</span><span class="p">(</span><span class="n">sent</span><span class="p">,</span> <span class="n">token2idx</span><span class="p">)</span> <span class="k">for</span> <span class="n">sent</span> <span class="ow">in</span> <span class="n">tokenized_sents</span><span class="p">]</span>
+<span class="n">indexed_sents</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>[tensor([    3,  1623,    17, 11130,   376,     5]),
+ tensor([  23,   60, 1537,  103, 9328,  590,  808]),
+ tensor([  21, 3189,    7,    3, 1355,    5])]</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-161">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">encoded_sents</span> <span class="o">=</span> <span class="p">[</span><span class="n">encode_sbert</span><span class="p">(</span><span class="n">sbert</span><span class="p">,</span> <span class="n">sent</span><span class="p">)</span> <span class="k">for</span> <span class="n">sent</span> <span class="ow">in</span> <span class="n">indexed_sents</span><span class="p">]</span>
+<span class="n">encoded_sents</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>[tensor([-0.2260,  0.8357, -0.3032, -0.6006,  1.0001, -0.5879,  0.1134, -1.2492,
+         -1.5507, -0.6863, -1.3507, -0.7847, -0.2326, -0.2560,  0.6008,  0.2086,
+         -1.3866, -1.8120, -0.2324, -0.6980,  0.5210,  0.5223,  0.6169,  0.1096,
+          0.7692,  0.4665, -0.0198,  0.2801, -0.0427,  1.1163,  1.8293,  0.9396,
+          0.0396,  0.9582, -1.1877, -0.0467, -0.4776, -1.1660,  1.0643, -1.1142,
+          0.9149,  0.2307,  1.3104, -0.7638,  0.4498,  1.3600, -1.7895,  1.3425,
+          0.5346,  0.4341]),
+ tensor([ 4.8427e-01,  1.4159e+00,  1.9505e-01, -7.8392e-01,  7.1854e-01,
+         -9.9809e-01, -5.3793e-01, -8.7545e-01, -5.9728e-01, -5.5520e-01,
+         -1.3496e+00,  4.5410e-01, -2.0388e-03, -3.6828e-03,  2.6773e-01,
+         -4.0877e-01, -1.6063e+00, -1.3509e+00, -2.4907e-01, -2.8374e-01,
+          1.7244e-01,  4.4299e-01,  4.5457e-01,  6.5079e-01,  7.2207e-01,
+          4.1982e-01,  6.7817e-02,  7.7391e-01, -4.1792e-01,  6.6464e-01,
+          4.6063e-01,  2.8531e-01,  4.7037e-01,  1.0684e+00, -5.0867e-01,
+          7.8303e-02,  2.2067e-01, -1.1155e+00,  1.2178e+00, -1.2536e+00,
+          4.0139e-01,  5.6254e-02,  9.5660e-01, -1.0600e+00, -1.9395e-02,
+          1.2166e+00, -2.1538e+00,  1.3594e+00,  3.9933e-01,  3.2203e-02]),
+ tensor([ 0.3568,  0.9171,  0.0923, -2.0943,  0.9412,  0.1117, -0.0593, -0.4384,
+          0.6898, -1.3541, -0.5723,  0.1065,  1.0726, -0.2592,  0.4404, -0.9683,
+         -2.3095, -1.3374,  0.7411,  1.6661,  0.4346,  0.5098,  0.1881, -1.5976,
+         -0.4896,  0.0960, -0.4457,  0.5844, -0.9157,  0.1948, -0.1920,  0.6916,
+         -0.3385,  1.4518, -0.1504,  0.8684,  1.0758,  1.0080,  1.1877, -0.7388,
+          0.4110, -0.6363,  1.0202, -1.1709,  0.5287,  0.1856, -0.2499,  0.2584,
+         -1.2097, -0.2880])]</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing code_cell rendered" id="cell-id=lab5-162">
+<div class="input">
+<div class="inner_cell">
+<div class="input_area">
+<div class="highlight hl-python"><pre><span></span><span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="n">compute_cosine</span><span class="p">(</span><span class="n">s1</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span>
+              <span class="k">for</span> <span class="n">s1</span> <span class="ow">in</span> <span class="n">encoded_sents</span>
+              <span class="k">for</span> <span class="n">s2</span> <span class="ow">in</span> <span class="n">encoded_sents</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">sentences</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">sentences</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="output_wrapper">
+<div class="output">
+<div class="output_area">
+<div class="output_text output_subarea output_execute_result">
+<pre>tensor([[1.0000, 0.8520, 0.3475],
+        [0.8520, 1.0000, 0.4691],
+        [0.3475, 0.4691, 1.0000]])</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-163"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<h2 id="Turning-in-your-assignment">Turning in your assignment<a class="anchor-link" href="#Turning-in-your-assignment">¶</a></h2>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-164"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+<p>Now your are done with the program. To complete this assignment, you will write a report where you will:</p>
+<ol>
+<li>Write a short individual report on your program. I recommend that you use this structure for your report:<ol>
+<li>Objectives and dataset</li>
+<li>Method and program structure, where you should outline your program and possibly describe difficult parts.</li>
+<li>Results.</li>
+<li>Conclusion.</li>
+</ol>
+</li>
+<li>In Sect. <em>Method and program structure</em>, do not forget to:<ul>
+<li>Summarize the baseline</li>
+<li>Summarize SBERT</li>
+</ul>
+</li>
+</ol>
+<p>The whole report should be of 2 to 3 pages.</p>
+<p>Submit your report as well as your <strong>notebook</strong> (for archiving purposes) to Canvas: <a href="https://canvas.education.lu.se/">https://canvas.education.lu.se/</a>. To write your report, use Latex. This will probably help you structure your text. You can use the Overleaf online editor (www.overleaf.com). You will then upload a PDF file in Canvas.</p>
+<p>The submission deadline is October 17, 2025.</p>
+</div>
+</div>
+</div>
+<div class="cell border-box-sizing text_cell rendered" id="cell-id=lab5-165"><div class="inner_cell">
+<div class="text_cell_render border-box-sizing rendered_html">
+</div>
+</div>
+</div>
+
+<footer><a href="../projects/edan20-lab-5.html">← Project overview</a> · <a href="#start">Back to top ↑</a></footer></main></body></html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>EDAN20 Lab 4 · Language identification | Jonathan Thomson</title>
+  <meta name="description" content="I trained scikit-learn and PyTorch models to recognise eight languages from short texts.">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css?v=25">
+  <style>
+    .lab{max-width:665px;margin:auto}
+    .lab .project-title{padding:0 0 21px}
+    .lab .paper-kicker{margin:0 0 12px;color:#535353}
+    .lab h1{margin-bottom:13px;font-size:clamp(25px,4vw,35px)}
+    .lab .affiliation{max-width:none;margin:0 auto 6px}
+    .lab .tools{font:13px/1.6 var(--sans);color:#545454;margin:10px 0 0}
+    .lab h2{font:700 16px/1.5 var(--sans);margin:31px 0 8px}
+    .lab p{line-height:1.55;margin:.6em 0;overflow-wrap:anywhere}
+    .lab code{font: .84em/1.4 Menlo,monospace}
+    .lab-files{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 22px;padding:0 0 25px;margin-bottom:26px;border-bottom:1px solid var(--line);font:13px/1.45 var(--sans)}
+    .lab-files a{text-decoration:underline;text-underline-offset:3px}
+    .lab-files .project-action{margin:0;background:#202020;color:#fff;text-decoration:none;padding:9px 16px;font-size:13px}
+    .lab-files .project-action:hover{background:#444}
+    .lab .lab-note{font:13px/1.6 var(--sans);color:#565656}
+    .lab .lead{font-size:1.12em}
+    .lab footer{border-top:1px solid var(--line);padding-top:21px;margin-top:38px}
+    @media(max-width:600px){.lab .affiliation{font-size:16px}.lab-files{gap:12px 16px}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="workspace project-workspace">
+    <nav class="project-breadcrumb" aria-label="Project navigation"><a href="../#projects">← Projects</a><a href="../">Jonathan Thomson</a></nav>
+    <main class="paper lab" id="main">
+      <header class="title-block project-title">
+        <p class="paper-kicker">EDAN20 · Lab 4</p>
+        <h1>Language identification</h1>
+        <p class="affiliation">Language Technology · LTH</p>
+        <p class="tools">Python · scikit-learn · PyTorch</p>
+      </header>
+      <nav class="lab-files" aria-label="Lab files">
+        <a class="project-action" href="../labs/EDAN20-Lab4.html">Read notebook</a>
+        <a href="../labs/EDAN20-Lab4.pdf">Read report (PDF)</a>
+        <a href="../labs/EDAN20-Lab4.ipynb" download>Download .ipynb</a>
+      </nav>
+      <p class="lead">Can a model distinguish Swedish from Danish just by counting characters? I built two classifiers and compared them on the same 37,852 validation sentences.</p>
+      <h2>From text to features</h2>
+<p>I sampled 189,257 sentences from Tatoeba across eight languages. I implemented hashing for single characters, pairs and triples. For the run shown here I used the single-character features, mapping each sentence to 521 relative frequencies with <code>DictVectorizer</code>.</p>
+<h2>Two ways to train a classifier</h2>
+<p>I used scikit-learn’s <code>MLPClassifier</code> as a baseline. In PyTorch I built a network with a 50-unit hidden layer and ReLU, batched the sentences with <code>DataLoader</code> and wrote the training loop with cross-entropy loss and Adam.</p>
+<p>The scikit-learn model reached <strong>95.34% validation accuracy</strong> and PyTorch reached <strong>95.61%</strong>. I saved the scikit-learn model and vectorizer with joblib and exported PyTorch’s model weights.</p>
+<h2>What I learned</h2>
+<p>The gap between the two models was only 0.27 percentage points. Looking at each language was more informative. Danish and Swedish had the lowest PyTorch F1 scores, 0.89 and 0.90. I’d next compare single characters with pairs and triples on the same split to test whether letter order helps.</p>
+      <footer class="project-breadcrumb"><a href="../#projects">← All projects</a><a href="../labs/EDAN20-Lab4.html">Read notebook →</a></footer>
+    </main>
+  </div>
+</body></html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>EDAN20 Lab 5 · Sentence embeddings | Jonathan Thomson</title>
+  <meta name="description" content="I compared a PyTorch Transformer with averaged word vectors on 5,493 sentence pairs.">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css?v=25">
+  <style>
+    .lab{max-width:665px;margin:auto}
+    .lab .project-title{padding:0 0 21px}
+    .lab .paper-kicker{margin:0 0 12px;color:#535353}
+    .lab h1{margin-bottom:13px;font-size:clamp(25px,4vw,35px)}
+    .lab .affiliation{max-width:none;margin:0 auto 6px}
+    .lab .tools{font:13px/1.6 var(--sans);color:#545454;margin:10px 0 0}
+    .lab h2{font:700 16px/1.5 var(--sans);margin:31px 0 8px}
+    .lab p{line-height:1.55;margin:.6em 0;overflow-wrap:anywhere}
+    .lab code{font: .84em/1.4 Menlo,monospace}
+    .lab-files{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 22px;padding:0 0 25px;margin-bottom:26px;border-bottom:1px solid var(--line);font:13px/1.45 var(--sans)}
+    .lab-files a{text-decoration:underline;text-underline-offset:3px}
+    .lab-files .project-action{margin:0;background:#202020;color:#fff;text-decoration:none;padding:9px 16px;font-size:13px}
+    .lab-files .project-action:hover{background:#444}
+    .lab .lab-note{font:13px/1.6 var(--sans);color:#565656}
+    .lab .lead{font-size:1.12em}
+    .lab footer{border-top:1px solid var(--line);padding-top:21px;margin-top:38px}
+    @media(max-width:600px){.lab .affiliation{font-size:16px}.lab-files{gap:12px 16px}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="workspace project-workspace">
+    <nav class="project-breadcrumb" aria-label="Project navigation"><a href="../#projects">← Projects</a><a href="../">Jonathan Thomson</a></nav>
+    <main class="paper lab" id="main">
+      <header class="title-block project-title">
+        <p class="paper-kicker">EDAN20 · Lab 5</p>
+        <h1>Sentence embeddings</h1>
+        <p class="affiliation">Language Technology · LTH</p>
+        <p class="tools">Python · PyTorch · GloVe</p>
+      </header>
+      <nav class="lab-files" aria-label="Lab files">
+        <a class="project-action" href="../labs/EDAN20-Lab5.html">Read notebook</a>
+        <a href="../labs/EDAN20-Lab5.pdf">Read report (PDF)</a>
+        <a href="../labs/EDAN20-Lab5.ipynb" download>Download .ipynb</a>
+      </nav>
+      <p class="lead">Two sentences can share almost every word and still contradict each other. I tested whether a small Transformer could capture that difference in a sentence vector.</p>
+      <h2>Building the baseline</h2>
+<p>I used 5,493 sentence pairs from the Stanford Natural Language Inference dataset. Each pair has one of three labels, depending on whether the first sentence implies the second, contradicts it or leaves it uncertain. I tokenised the text, mapped words to indices and averaged their 50-dimensional GloVe vectors.</p>
+<h2>Training a shared encoder</h2>
+<p>I built a simplified Sentence-BERT-style network in PyTorch. Both sentences passed through the same four-layer <code>TransformerEncoder</code>. I averaged the token outputs for each sentence, then combined both vectors and their absolute difference to predict the label. I trained the classifier for five epochs.</p>
+<h2>What I learned</h2>
+<p>With averaged word vectors, the mean cosine similarities for entailment and contradiction were almost identical, 0.945 and 0.930. With the trained encoder they were <strong>0.684 and 0.429</strong>. That separation tells me more than a high similarity score alone.</p>
+<p>I measured these values on the training subset. A separate set of sentence pairs would test whether the same pattern holds for new text.</p>
+<p class="lab-note">The saved notebook and the original report record slightly different results. The values above come from the notebook.</p>
+      <footer class="project-breadcrumb"><a href="../#projects">← All projects</a><a href="../labs/EDAN20-Lab5.html">Read notebook →</a></footer>
+    </main>
+  </div>
+</body></html>
