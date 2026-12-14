@@ -18,14 +18,12 @@
     .lab h2{font:700 16px/1.5 var(--sans);margin:31px 0 8px}
     .lab p{line-height:1.55;margin:.6em 0;overflow-wrap:anywhere}
     .lab code{font: .84em/1.4 Menlo,monospace}
-    .lab-files{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 22px;padding:0 0 25px;margin-bottom:26px;border-bottom:1px solid var(--line);font:13px/1.45 var(--sans)}
-    .lab-files a{text-decoration:underline;text-underline-offset:3px}
-    .lab-files .project-action{margin:0;background:#202020;color:#fff;text-decoration:none;padding:9px 16px;font-size:13px}
-    .lab-files .project-action:hover{background:#444}
+    .lab-files{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;padding:0 0 25px;margin-bottom:26px;border-bottom:1px solid var(--line);font:13px/1.45 var(--sans)}
+    .lab-files .project-action{margin:0}
     .lab .lab-note{font:13px/1.6 var(--sans);color:#565656}
     .lab .lead{font-size:1.12em}
     .lab footer{border-top:1px solid var(--line);padding-top:21px;margin-top:38px}
-    @media(max-width:600px){.lab .affiliation{font-size:16px}.lab-files{gap:12px 16px}}
+    @media(max-width:600px){.lab .affiliation{font-size:16px}.lab-files{gap:10px}}
   </style>
 </head>
 <body>
@@ -41,8 +39,7 @@
       </header>
       <nav class="lab-files" aria-label="Lab files">
         <a class="project-action" href="../labs/EXTQ41-Lab3.html">Read notebook</a>
-        
-        <a href="../labs/EXTQ41-Lab3.ipynb" download>Download .ipynb</a>
+        <a class="project-action" href="../labs/EXTQ41-Lab3.html#The-report!">Read report</a>
       </nav>
       <p class="lead">I explored how network architecture affects what a model learns from images and signals. I used convolutional layers to find local shapes and recurrent layers to track changes over time.</p>
       <h2>Recognising digits and shapes</h2>
