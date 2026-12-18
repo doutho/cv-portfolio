@@ -879,3 +879,78 @@ trailer
 startxref
 3374582
 %%EOF
+14 0 obj
+<< /Length 3936 >>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.847059 .847059 .847059 RG
+.6 w
+q
+n 65 604 105 130 re W* n
+q
+157.5 0 0 236.25 36.125 541.4375 cm
+/FormXob.6c6447c387ad40c0968285e6a35015a2 Do
+Q
+Q
+n 65 604 105 130 re S
+.090196 .090196 .090196 rg
+BT /F2 27 Tf 32.4 TL ET
+BT 1 0 0 1 194 720 Tm (Jonathan Thomson) Tj T* ET
+BT /F2 10.5 Tf 12.6 TL ET
+BT 1 0 0 1 194 693 Tm (Computer Science and Engineering) Tj T* ET
+BT /F3 11 Tf 13.2 TL ET
+BT 1 0 0 1 194 672 Tm (LTH, Faculty of Engineering, Lund University) Tj T* ET
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 194 652 Tm (jonathanthomson.arbete@gmail.com  |  github.com/doutho) Tj T* ET
+BT /F1 10 Tf 12 TL ET
+.090196 .090196 .090196 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 275.7555 621 Tm (ABSTRACT) Tj T* ET
+q
+1 0 0 1 83 533 cm
+q
+.090196 .090196 .090196 rg
+BT 1 0 0 1 0 53 Tm /F3 11 Tf 16 TL 5.023232 Tw (I am a fifth-year Computer Science and Engineering student at Lund University,) Tj T* 0 Tw 1.581566 Tw (specializing in machine learning and software engineering. I am seeking roles, internships) Tj T* 0 Tw 2.089899 Tw (and project opportunities in machine learning, data or software engineering from spring) Tj T* 0 Tw (2027. I plan to complete my master's thesis and graduate in autumn 2027.) Tj T* ET
+Q
+Q
+BT /F2 11 Tf 1 0 0 1 267.192 507 Tm (I.  EDUCATION) Tj ET
+BT /F2 10 Tf 1 0 0 1 65 484 Tm (Computer Science and Engineering) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 478 484 Tm (2022 - present) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 467 Tm (LTH, Faculty of Engineering, Lund University) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 450 Tm (Specialization in machine learning and software engineering.) Tj ET
+BT /F2 9.5 Tf 1 0 0 1 65 429 Tm (Selected coursework) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 413 Tm (Applied machine learning \(in progress\), artificial intelligence, deep learning, language technology,) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 399 Tm (statistics, linear algebra and virtual reality.) Tj ET
+BT /F2 11 Tf 1 0 0 1 245.49 372 Tm (II.  TECHNICAL SKILLS) Tj ET
+BT /F2 9.5 Tf 1 0 0 1 65 349 Tm (Programming) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 200 349 Tm (Python, Java, SQL) Tj ET
+BT /F2 9.5 Tf 1 0 0 1 65 332 Tm (Machine learning) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 200 332 Tm (PyTorch, scikit-learn, MLflow) Tj ET
+BT /F2 9.5 Tf 1 0 0 1 65 315 Tm (Data and visualization) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 200 315 Tm (NumPy, pandas, PySpark, Matplotlib) Tj ET
+BT /F2 9.5 Tf 1 0 0 1 65 298 Tm (Tools and design) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 200 298 Tm (Git, Docker, Figma) Tj ET
+BT /F2 11 Tf 1 0 0 1 213.2 271 Tm (III.  SELECTED COURSE PROJECTS) Tj ET
+BT /F2 10 Tf 1 0 0 1 65 248 Tm (EDAN20  /  Lab 4     Language identification) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 232 Tm (Trained two classifiers to identify eight languages from character frequencies. On 37,852 validation) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 218 Tm (sentences, the PyTorch model reached 95.61% accuracy and the scikit-learn model reached 95.34%.) Tj ET
+BT /F2 10 Tf 1 0 0 1 65 195 Tm (EDAN20  /  Lab 5     Sentence embeddings) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 179 Tm (Compared averaged GloVe embeddings with a shared four-layer Transformer on 5,493 SNLI pairs.) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 165 Tm (Measured how cosine similarity varied across entailment, neutral and contradictory sentence pairs.) Tj ET
+BT /F2 10 Tf 1 0 0 1 65 142 Tm (EXTQ41  /  Lab 3     Convolutional and recurrent networks) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 126 Tm (Achieved 99.24% validation accuracy distinguishing handwritten 5s from 6s with a PyTorch CNN.) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 112 Tm (Trained a two-layer GRU to reconstruct square pulses from triangular signals.) Tj ET
+BT /F2 10 Tf 1 0 0 1 65 89 Tm (Fat and Furious  /  Virtual reality) Tj ET
+BT /F3 10.4 Tf 1 0 0 1 65 73 Tm (Co-developed a Meta Quest 3 game in a four-person team using Unity and Blender in spring 2026.) Tj ET
+BT /F1 9 Tf 1 0 0 1 148 41 Tm (View the projects and notebooks at doutho.github.io/cv-portfolio/cv/#projects) Tj ET
+
+endstream
+endobj
+xref
+14 1
+0003375045 00000 n 
+trailer
+<< /Size 19 /Root 11 0 R /Info 12 0 R /Prev 3374582 >>
+startxref
+3379034
+%%EOF
